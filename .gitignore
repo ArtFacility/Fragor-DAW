@@ -1,0 +1,20 @@
+# Secrets
+*.key
+.env
+.env.*
+!.env.example
+
+# Builds and dependencies
+node_modules/
+dist/
+build/
+/server/web/*
+!/server/web/placeholder.html
+/server/helper/*
+!/server/helper/placeholder.txt
+
+# What the running app saves
+/data/
+
+.DS_Store
+Thumbs.db

@@ -1,0 +1,224 @@
+{
+ "song": {
+  "tracks": [
+   {
+    "id": "t",
+    "clips": [
+     {
+      "id": "c",
+      "p": "p",
+      "l": 16
+     }
+    ]
+   }
+  ],
+  "marks": [
+   {
+    "id": "m",
+    "by": "Anna"
+   },
+   {
+    "id": "o",
+    "by": "Ben"
+   }
+  ]
+ },
+ "groups": {
+  "notes": [
+   [
+    "ins",
+    "patterns/p/notes/c",
+    {
+     "id": "n"
+    }
+   ],
+   [
+    "del",
+    "patterns/p"
+   ],
+   [
+    "set",
+    "patterns/p/len",
+    32
+   ],
+   [
+    "new",
+    "patterns/p/notes/c"
+   ]
+  ],
+  "arrange": [
+   [
+    "ins",
+    "tracks/t/clips",
+    {
+     "id": "d"
+    }
+   ],
+   [
+    "del",
+    "tracks/t"
+   ],
+   [
+    "set",
+    "tracks/t/name",
+    "x"
+   ],
+   [
+    "set",
+    "bpm",
+    90
+   ],
+   [
+    "set",
+    "swing",
+    0
+   ],
+   [
+    "ins",
+    "sections",
+    {
+     "id": "d"
+    }
+   ],
+   [
+    "set",
+    "tracks/t/clips/c/l",
+    8
+   ],
+   [
+    "set",
+    "pads",
+    []
+   ]
+  ],
+  "instruments": [
+   [
+    "ins",
+    "channels",
+    {
+     "id": "d"
+    }
+   ],
+   [
+    "set",
+    "channels/c/inst/p/cut",
+    300
+   ],
+   [
+    "set",
+    "channels/c/name",
+    "x"
+   ],
+   [
+    "mov",
+    "channels/c",
+    ""
+   ],
+   [
+    "del",
+    "channels/c"
+   ]
+  ],
+  "mixer": [
+   [
+    "set",
+    "tracks/t/vol",
+    1
+   ],
+   [
+    "set",
+    "channels/c/vol",
+    1
+   ],
+   [
+    "ins",
+    "tracks/t/fx",
+    {
+     "id": "d"
+    }
+   ],
+   [
+    "set",
+    "sends/0/vol",
+    1
+   ],
+   [
+    "set",
+    "master/vol",
+    1
+   ],
+   [
+    "set",
+    "tracks/t/sends/0",
+    1
+   ]
+  ],
+  "automation": [
+   [
+    "ins",
+    "autos",
+    {
+     "id": "d"
+    }
+   ],
+   [
+    "set",
+    "autos/a/pts/b/y",
+    1
+   ]
+  ]
+ },
+ "pins": [
+  [
+   [
+    "ins",
+    "marks",
+    {
+     "id": "x",
+     "by": "Anna"
+    }
+   ],
+   true
+  ],
+  [
+   [
+    "ins",
+    "marks",
+    {
+     "id": "x",
+     "by": "Ben"
+    }
+   ],
+   false
+  ],
+  [
+   [
+    "del",
+    "marks/m"
+   ],
+   true
+  ],
+  [
+   [
+    "del",
+    "marks/o"
+   ],
+   false
+  ],
+  [
+   [
+    "del",
+    "marks/gone"
+   ],
+   true
+  ],
+  [
+   [
+    "set",
+    "marks/o/text",
+    "x"
+   ],
+   false
+  ]
+ ]
+}

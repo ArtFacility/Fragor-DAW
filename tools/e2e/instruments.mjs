@@ -1,0 +1,28 @@
+// Favourites, saved instruments, trying sounds in place.
+export default async t => {
+  const { page, ok, click, key, sleep, until } = t, ch = async i => (await t.song()).channels[i], menu = async (sel, item) => { const h = await page.evaluateHandle(s => document.querySelector(s) , sel); await h.asElement().click({ button: 'right' }); await sleep(60); await click(item, '.menu button'); };
+  // Stars and what was used last.
+  await t.shelves('Chiptune'); await page.hover('[aria-label="Chiptune"] .entry'); await click('Square lead is a favourite'); await page.hover('[aria-label="Drums"] .entry'); await click('Kick is a favourite'); ok((await t.text('[aria-label="Favourites"]')).includes('Square lead'), 'a star puts it under Favourites');
+  await t.dnd('Thin lead', '.chan:nth-of-type(5)'); ok((await t.text('[aria-label="Recently used"]')).includes('Thin lead'), 'what was used shows under Recently used'); await sleep(500); ok((await t.api('api/library')).prefs.fav?.join() === 'p:Square lead,p:Kick', 'favourites are on the server');
+
+  // Trying sounds with the arrow keys.
+  await click('Bass', '.chan .who'); const was = JSON.stringify(await ch(3)), undo = () => page.$eval('[aria-label^="Undo"]', b => b.disabled);
+  await page.focus('[aria-label="Search instruments and effects"]'); await page.keyboard.type('bass'); await key('ArrowDown'); ok((await t.text('.trying')).includes('on Bass') || (await t.text('.trying')).includes('Trying'), 'the down arrow tries the first hit'); await key('ArrowDown'); await key('ArrowDown'); const third = (await t.text('.entry.try')).trim(); await t.shot('trying');
+  ok(JSON.stringify(await ch(3)) !== was, 'it is on the channel meanwhile'); await key('Escape'); ok(JSON.stringify(await ch(3)) === was, 'Escape puts the old sound back', JSON.stringify(await ch(3))); ok(await t.count('.trying') === 0, 'and the strip goes');
+  await key('ArrowDown'); await key(' '); await sleep(200); ok(await t.playing(), 'Space plays while browsing'); await key('ArrowUp'); ok(await t.playing(), 'and arrows go on trying'); await key('Enter'); const kept = await ch(3); ok(JSON.stringify(kept) !== was && await t.count('.trying') === 0, 'Enter keeps it', third); await key(' ');
+  await page.evaluate(() => document.activeElement.blur()); await key('z', 'Control'); ok(JSON.stringify(await ch(3)) === was, 'the whole search is one step of undo'); await page.click('[aria-label="Search instruments and effects"]', { count: 3 }); await key('Backspace');
+
+  // A saved instrument, with its effect.
+  await click('Lead', '.chan .who'); await click('Add or drop an effect'); await click('Bitcrush', '.menu button'); await click('Save as my instrument'); await page.click('[role=dialog] input', { count: 3 }); await page.keyboard.type('Gritty'); await page.focus('[role=dialog] label:nth-of-type(2) input'); await page.keyboard.type('dark, lead'); await t.shot('save-instrument'); await click('Save', '[role=dialog] button'); await until(async () => await t.count('[role=dialog]') === 0);
+  ok((await t.text('[aria-label="My instruments"]')).includes('Gritty'), 'it is under My instruments'); let l = await ch(4); ok(l.from && l.inst.label === 'Gritty' && !(await t.text('.sound .bar')).includes('changed'), 'the channel knows it');
+  await click('Nudge every knob a little'); await until(async () => (await t.text('.sound .bar')).includes('changed')); ok(await t.count('.chan .who [style*="violet2"]') === 1, 'changes since saving are marked'); await t.shot('changed');
+  const saved = async () => (await t.api('api/library')).items.find(i => i.kind === 'preset' && i.name === 'Gritty'), before = JSON.stringify((await saved()).data);
+  await click('Gritty', '.sound .chip'); await click('Put the saved sound back', '.menu button'); ok(!(await t.text('.sound .bar')).includes('changed') && (await ch(4)).fx.length === 1, 'the saved sound comes back');
+  await t.dnd('Gritty', '.chan:nth-of-type(4)'); l = await ch(3); ok(l.fx[0]?.type === 'crush' && l.fx[0].id !== (await ch(4)).fx[0].id, 'it brings its own copy of its effects');
+  await click('Bass', '.chan .who'); await t.dnd('Acid', '.chan:nth-of-type(4)'); l = await ch(3); ok(!l.fx.length && !l.from, 'and takes them along when it goes');
+  await click(l.name === 'Bass' ? 'Bass' : l.name, '.chan .who'); await click('Random sound of this kind'); const r = await ch(3); ok(r.inst.type === 'sub' && JSON.stringify(r.inst.p) !== JSON.stringify(l.inst.p) && Object.values(r.inst.p).every(Number.isFinite), 'random gives another sound of the kind');
+  await click('Lead', '.chan .who'); await click('Nudge every knob a little'); await click('Gritty', '.sound .chip'); await click('Save the changes to "Gritty"', '.menu button'); ok(await until(async () => JSON.stringify((await saved()).data) !== before), 'changes can be saved into it');
+  const song = await ch(4); await menu('[aria-label="My instruments"] .shelf', 'Delete'); await click('Delete', '[role=dialog] button'); await until(async () => await t.count('[aria-label="My instruments"]') === 0); ok(JSON.stringify(await ch(4)) === JSON.stringify(song), 'deleting it leaves songs alone');
+  await page.reload({ waitUntil: 'networkidle0' }); ok(await until(async () => (await t.text('[aria-label="Favourites"]')).includes('Kick')), 'favourites are there after a reload');
+  await t.room('Library'); await page.select('[aria-label="Kind"]', 'preset'); await sleep(100); await click('Bin2').catch(() => page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.innerText.startsWith('Bin')).click())); await sleep(100); ok((await t.text()).includes('Gritty'), 'and it waits in the bin'); 
+};

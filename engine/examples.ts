@@ -1,0 +1,37 @@
+// One short finished song per style, to take apart. Written by hand on top of the ready figures.
+import { FX, toUnit } from './defs.ts';
+import { beat, FIGURES, lay, type Lane } from './figures.ts';
+import { nameChord, type Chord } from './hints.ts';
+import { COLORS, fx, pattern, track, uid } from './song.ts';
+import type { AutoClip, Clip, Note, Pattern, Song } from './types.ts';
+
+/** "A4:2 -:4 C5:2!" as notes, one after another. */
+export function tune(s: string, v = 0.8): Note[] { let t = 0; const o: Note[] = []; for (const w of s.trim().split(/\s+/)) { const m = /^(?:([A-G])(#?)(\d)|-):(\d+)([!~]?)$/.exec(w)!, d = +m[4]!; if (m[1]) o.push({ t, d, k: 'C D EF G A B'.indexOf(m[1]) + (m[2] ? 1 : 0) + (+m[3]! + 1) * 12, v: m[5] === '!' ? 0.95 : m[5] === '~' ? 0.55 : v }); t += d; } return o; }
+const chords = (s: string): Chord[] => s.split(' ').map(n => { const m = /^([A-G]#?)(m?)$/.exec(n)!, r = 'C D EF G A B'.indexOf(m[1]![0]!) + (m[1]![1] ? 1 : 0); return nameChord([r, r + (m[2] ? 3 : 4), r + 7].map(k => ({ k: k + 48 })))!; });
+const fig = (name: string) => FIGURES.find(f => f.name === name)!;
+type Part = [track: string, name: string, notes: Record<string, Note[]>, len?: number];
+interface Plan { parts: Part[]; sections: [name: string, bars: number, plays: string][] }
+/** Lays patterns out on tracks: each section names the patterns it plays, a shorter one repeats. */
+function build(s: Song, p: Plan): Song {
+  const id = (n: string) => s.channels.find(c => c.name === n)?.id, names = [...new Set(p.parts.map(x => x[0]))], tracks = names.map((n, i) => ({ ...track(n, COLORS[i % COLORS.length]!), sends: [...(s.tracks[0]?.sends ?? [0, 0])] }));
+  const pats = p.parts.map(([tr, name, notes, len = 64]): Pattern => pattern(name, COLORS[names.indexOf(tr) % COLORS.length]!, len, Object.fromEntries(Object.entries(notes).flatMap(([c, l]) => (id(c) && l.length ? [[id(c)!, l]] : []))))), sections: Song['sections'] = []; let t = 0;
+  for (const [name, bars, plays] of p.sections) { const l = bars * 16; sections.push({ id: uid(), name, t, l }); for (const w of plays.split(', ')) { const i = p.parts.findIndex(x => x[1] === w); if (i < 0) throw new Error('no pattern ' + w); const q = pats[i]!, k = tracks[names.indexOf(p.parts[i]![0])]!; for (let a = 0; a < l; a += q.len) k.clips.push({ id: uid(), p: q.id, t: t + a, l: Math.min(q.len, l - a), o: 0 } satisfies Clip); } t += l; }
+  return { ...s, patterns: pats, tracks, sections, autos: [] };
+}
+const hits = (name: string, len: number, to: Partial<Record<Lane, string>>) => { const b = beat(fig(name), len); return Object.fromEntries(Object.entries(to).flatMap(([lane, ch]) => (b[lane as Lane] ? [[ch, b[lane as Lane]!]] : []))); }, soft = (l: Note[], by: number) => l.map(n => ({ ...n, v: n.v * by })), up = (l: Note[], by: number) => l.map(n => ({ ...n, k: n.k + by }));
+
+/** Fills an empty song that already has the channels of its style. */
+export function example(style: string, s: Song): Song {
+  const on = (name: string, l: Chord[], len = 64) => lay(fig(name), { key: s.key, scale: [0, 2, 3, 5, 7, 8, 10], len, chord: b => l[b % l.length]! });
+  if (style === 'Chiptune') {
+    const A = chords('Am F C G'), B = chords('F G Am E'), a = tune('A4:2! C5:2 E5:4 D5:2 C5:2 B4:2 C5:2 A4:4! C5:2 A4:2 F5:4 E5:2 D5:2 E5:4! G5:2 E5:2 C5:4 D5:2 E5:2 D5:4! B4:2 D5:2 G5:4 -:4'), b = tune('A5:3! G5:1 F5:2 E5:2 F5:4 A5:4 G5:3! F5:1 E5:2 D5:2 B4:4 D5:4 E5:6! C5:2 E5:4 A5:4 G#5:4! B5:4 E5:8'), to = { kick: 'Kick', snare: 'Noise', hat: 'Noise' }, drums = (name: string) => { const x = beat(fig(name), 16); return { [to.kick]: x.kick!, [to.snare]: [...x.snare!, ...soft(x.hat!.filter(h => !x.snare!.some(n => n.t === h.t)), 0.6)].map(n => ({ ...n, k: n.v > 0.6 ? 60 : 78 })) }; };
+    return build(s, { parts: [['Drums', 'Beat', drums('Running beat'), 16], ['Drums', 'Fast beat', drums('Boss beat'), 16], ['Bass', 'Bass A', { Bass: on('Octave bounce', A) }], ['Bass', 'Bass B', { Bass: on('Walking', B) }], ['Arpeggio', 'Arpeggio A', { Harmony: soft(on('Arpeggio', A), 0.7) }], ['Arpeggio', 'Arpeggio B', { Harmony: soft(on('Arpeggio', B), 0.7) }], ['Lead', 'Tune A', { Lead: a }], ['Lead', 'Tune B', { Lead: b }], ['Lead', 'Last note', { Lead: tune('A5:12'), Bass: tune('A2:12'), Kick: [{ t: 0, d: 1, k: 60, v: 1 }] }, 16]], sections: [['Intro', 4, 'Beat, Bass A, Arpeggio A'], ['A', 8, 'Beat, Bass A, Arpeggio A, Tune A'], ['B', 4, 'Fast beat, Bass B, Arpeggio B, Tune B'], ['A again', 4, 'Beat, Bass A, Arpeggio A, Tune A'], ['End', 1, 'Last note']] });
+  }
+  if (style === 'Electronic') {
+    const A = chords('Fm C# G# D#'), h = tune('F5:3! C5:3 G#4:2 C5:2 F5:2 D#5:4 F5:3! C#5:3 G#4:2 C#5:2 F5:2 G#5:4 D#5:3! C5:3 G#4:2 C5:2 D#5:2 F5:4 D#5:3! A#4:3 G4:2 A#4:2 D#5:2 G5:4'), to = { kick: 'Kick', snare: 'Clap', hat: 'Hat', open: 'Open hat' };
+    const o = build(s, { parts: [['Drums', 'Hats', { Hat: beat(fig('Four on the floor'), 16).hat!, 'Open hat': beat(fig('Four on the floor'), 16).open! }, 16], ['Drums', 'Full beat', hits('Four on the floor', 16, to), 16], ['Drums', 'Break', hits('Half time', 16, to), 16], ['Bass', 'Bass', { Bass: up(on('Off the beat', A), 12) }], ['Chords', 'Pad', { Pad: on('Wide pad', A) }], ['Chords', 'Stabs', { Stab: on('House chords', A), Pad: soft(on('Wide pad', A), 0.7) }], ['Lead', 'Hook', { Lead: h }]], sections: [['Build', 8, 'Hats, Pad'], ['Drop', 8, 'Full beat, Bass, Stabs, Hook'], ['Break', 4, 'Break, Pad, Hook'], ['Drop again', 8, 'Full beat, Bass, Stabs, Hook']] });
+    const f = fx('filter', { cut: 20000, res: 0.25 }), k = o.tracks.find(t => t.name === 'Chords')!, cut = FX.filter.defs.find(d => d.k === 'cut')!, y = (hz: number) => toUnit(cut, hz); k.fx.push(f); k.sends = [0.3, 0.15]; o.tracks.find(t => t.name === 'Lead')!.sends = [0.2, 0.35]; const lane = (t: number, l: number, a: number, b: number): AutoClip => ({ id: uid(), target: `tr/${k.id}/fx/${f.id}/cut`, t, l, pts: [{ x: 0, y: y(a), c: 0 }, { x: l, y: y(b), c: 0 }] }); o.autos.push(lane(0, 128, 400, 9000)); return o;
+  }
+  const A = chords('Dm Gm A Dm'), B = chords('A# Gm A Dm'), a = tune('D5:4! F5:2 E5:2 D5:4 A4:4 A#4:4! D5:2 C5:2 A#4:4 G4:4 A4:4! C#5:2 D5:2 E5:4 C#5:4 D5:8! A4:4 -:4'), b = tune('F5:4! D5:4 A#5:6 A5:2 G5:6! F5:2 D5:4 A#4:4 E5:4! F5:2 E5:2 C#5:4 A5:4 D5:12! -:4'), low = (l: Note[]) => up(l, -12);
+  return build(s, { parts: [['Plucks', 'Tiptoe A', { Pizzicato: up(on('Tiptoe', A), 12), Celesta: soft(on('Curious', A), 0.6) }], ['Plucks', 'Tiptoe B', { Pizzicato: up(on('Driving', B), 12) }], ['Low', 'Cellos A', { Cellos: up(on('Pedal', A), 12) }], ['Low', 'Cellos B', { Cellos: up(on('Pedal', B), 12), Bassoon: up(on('Tiptoe', B), 12) }], ['Tune', 'Clarinet', { Clarinet: a }], ['Tune', 'Violins', { Violins: b, Horns: soft(low(on('Bright halves', B)), 0.7) }], ['Strings', 'Held chords', { Violins: soft(on('Slow strings', A), 0.55) }], ['Drums', 'Timpani', { Timpani: beat(fig('March'), 16).tom! }, 16], ['Drums', 'Soft hits', { Timpani: beat(fig('Sneaking'), 16).tom! }, 16], ['Strings', 'Last chord', { Violins: ['D4', 'F4', 'A4', 'D5'].flatMap(k => tune(k + ':14')), Cellos: tune('D3:14'), Timpani: [{ t: 0, d: 1, k: 60, v: 1 }] }, 16]], sections: [['Curtain', 4, 'Tiptoe A, Soft hits'], ['Theme', 8, 'Tiptoe A, Cellos A, Clarinet, Soft hits'], ['Big moment', 8, 'Tiptoe B, Cellos B, Violins, Timpani'], ['Theme again', 4, 'Tiptoe A, Cellos A, Clarinet, Held chords'], ['End', 1, 'Last chord']] });
+}

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Rounded-square obsidian studio tile (transparent outside corners) -->
+  <rect width="512" height="512" rx="96" fill="#121318"/>
+
+  <!-- Controller rotated diagonally (-24 deg) to fit the square canvas dynamically -->
+  <g transform="translate(256 256) rotate(-24) translate(-256 -256)">
+    <!-- Filled bright-lavender shoulder triggers (from Concept 4) -->
+    <path d="M 110,162 C 116,134 140,126 186,130 L 196,154 Z" fill="#C6B5EE"/>
+    <path d="M 402,162 C 396,134 372,126 326,130 L 316,154 Z" fill="#C6B5EE"/>
+
+    <!-- Symmetric ergonomic gamepad body (Concept 3) -->
+    <path d="M 256,154
+             L 352,154
+             C 402,154 434,182 448,236
+             C 464,298 446,356 404,364
+             C 374,370 354,344 334,312
+             C 324,296 312,292 256,292
+             C 200,292 188,296 178,312
+             C 158,344 138,370 108,364
+             C 66,356 48,298 64,236
+             C 78,182 110,154 160,154 Z"
+          fill="#20222A" stroke="#9A7FD6" stroke-width="13" stroke-linejoin="round"/>
+
+    <!-- Left side: Rotary synthesizer knob with 270-deg dial arc -->
+    <g>
+      <path d="M 122.3,261.7 A 42,42 0 1 1 181.7,261.7"
+            fill="none" stroke="#9A7FD6" stroke-width="8" stroke-linecap="round"/>
+      <circle cx="152" cy="232" r="26" fill="#14151C" stroke="#C6B5EE" stroke-width="6"/>
+      <line x1="152" y1="232" x2="136" y2="216" stroke="#E8E6E1" stroke-width="6" stroke-linecap="round"/>
+    </g>
+
+    <!-- Center bridge: Sharp oscilloscope pulse -->
+    <polyline points="216,232 232,232 243,205 257,259 268,216 279,232 295,232"
+              fill="none" stroke="#C6B5EE" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Right side: 3 bold misaligned piano-roll note bars -->
+    <g>
+      <g stroke="#33353F" stroke-width="2.5">
+        <line x1="336" y1="184" x2="336" y2="282"/>
+        <line x1="364" y1="184" x2="364" y2="282"/>
+        <line x1="392" y1="184" x2="392" y2="282"/>
+      </g>
+      <rect x="342" y="188" width="66" height="22" rx="5" fill="#E8E6E1"/>
+      <rect x="308" y="220" width="72" height="22" rx="5" fill="#C6B5EE"/>
+      <rect x="348" y="252" width="60" height="22" rx="5" fill="#E08A7C"/>
+    </g>
+  </g>
+</svg>

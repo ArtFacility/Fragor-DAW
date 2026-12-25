@@ -1,0 +1,1 @@
+Built by tools/build-app.mjs: the part that opens plugins on Linux is put here while the program is built. Git keeps only this file.
