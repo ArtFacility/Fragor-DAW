@@ -21,6 +21,11 @@ type settingsV struct {
 	Address  string `json:"address"`            // of this computer, as seen from outside
 	Port     int    `json:"port"`
 	Way      string `json:"way"` // the one used last
+	// Looking for updates: see updates.go.
+	NoUpdates bool     `json:"noUpdates,omitempty"`
+	Skipped   string   `json:"skipped,omitempty"`
+	Looked    int64    `json:"looked,omitempty"`
+	Latest    *release `json:"latest,omitempty"`
 }
 
 func openSettings(dir string) *Settings {

@@ -13,7 +13,7 @@ The owner's answers, 2026-12-24:
 |---|---|
 | Workflow | FL Studio light: channel rack, piano roll, playlist, mixer |
 | Must have | Piano roll depth, mixer with effects, automation clips |
-| Sound sources | Built-in synths, samples, SoundFonts. No microphone recording |
+| Sound sources | Built-in synths, samples, SoundFonts, painted sounds. The microphone is only for turning singing into notes: the page measures pitch and loudness as the sound comes in and keeps no sound, so nothing of the voice is saved or sent |
 | Style | Chiptune and retro, electronic, orchestral and acoustic. Reference: Kevin MacLeod |
 | Effects | Generate and tweak, layer samples, design from scratch, batch variations |
 | Structure | Five rooms: Patterns, Playlist, Effects, Instruments (added 2026-12-25), Library. The first two share one song (changed 2026-12-24 after the first test) |
@@ -77,14 +77,33 @@ played on the screen, the letter keys or a MIDI keyboard. Saved ones are ordinar
 **Layers:** an instrument may carry up to three more synths (`Instrument.more`), each with its level, pitch and side. They start and stop with the note as
 one. Layers are never samples, so everything that gathers the samples of a song stays as it was. An older Fragor plays only the first sound.
 
+**Soft and hard** (`Instrument.soft`): a second set of knobs for soft notes. `between()` in `engine/defs.ts` blends the two by how hard a note is played: frequencies and times by
+ratio, the rest evenly, choices from the nearer end. Without it an instrument sounds as before, to the bit.
+
+**Painting** (`engine/paint.ts`, `web/src/painter.tsx`): a picture of 128 moments by 168 pitches with four layers of colour: Soft, Sharp, Bubbly, Noise. As an instrument it is
+rendered for every few keys into a `multi`, as plugins are, so songs, sessions and exports need nothing new; the picture stays in the library item to paint on later. A changed
+picture becomes a new recording, so songs keep the sound they have. In a sound effect it is a layer (`paint`) that holds its picture and is rendered like the others.
+A worker (`paint.worker.ts`) does the work, so drawing stays smooth.
+
 **Help while writing** (all of it can be ignored or switched off)
 - **Glowing suggestions** in the piano roll: after a note, the places the next one would fit best, brightest first. The note under the mouse says why
   it fits or clashes. They come from the song's key, the chords that sound and the shape of the tune: fixed rules in `engine/hints.ts`, no AI service.
 - **Ready figures:** beats, basslines, chords and tunes per style, set in the song's key and on its chords. Heard first, then kept or put back.
 - **What's missing?** plain remarks about the notes, only when asked for.
-- **Ghosts:** other channels, and other patterns, behind the notes being written.
+- **Ghosts:** other channels, and other patterns, behind the notes being written. The ghosted patterns can sound along (Shift+G), for oneself only.
+- **Wizard** (W, `engine/wizard.ts`): makes a melody or a beat from a few sliders, a seed and a square whose corners are four characters that blend. Rules again, no AI service.
+  It follows the chords that sound. Lines of a beat can be locked while the rest is rolled again.
+
+**Trying things out:** ready figures, the wizard and singing write into the song as a trial (`trial()` in `web/src/store.ts`). It sounds and shows like any other notes, each new
+try starts again from the song as it was, and Keep or Put back ends it as one step of undo.
+
+**Pattern library:** a pattern can be kept as a library item with the instruments and samples it needs (`engine/patlib.ts`), and placed into another song: moved to its
+key and scale unless told otherwise, on channels that are there already where the sound is the same.
 
 **Playing by hand:** letter keys or a MIDI keyboard, recorded into the pattern as it goes round.
+**Singing** (V in the piano roll): `web/src/ear.ts` opens the microphone, without the browser's filters for speech, and `engine/sing.ts` follows the pitch with YIN, 100 times a
+second. The line is cut into notes by the cheapest path through keys, silence and changes that cost something, so vibrato and glides make no extra notes. The corrections always
+start again from what was sung. The microphone is let go when a take ends.
 
 **Your own instruments:** the save icon on a channel's sound puts it, with its effects, in the browser. Songs keep a copy, so a later change or deletion
 never alters a song. Stars and recently used sounds sit at the top of the browser.
@@ -100,7 +119,7 @@ sounding at the start.
 
 ### Effects
 
-- **Two ways to work.** *Layers:* tones, noise, metal, bubbles, voices, instruments and samples on top of each other. *Retro:* 32 steps drawn on a grid,
+- **Two ways to work.** *Layers:* tones, noise, metal, bubbles, voices, instruments, paintings and samples on top of each other. *Retro:* 32 steps drawn on a grid,
   with eight waves, step effects and console sounds, in the manner of PICO-8.
 - **Start from a kind** (26 for layers, 12 for retro): each press gives a new random one. Nudge or Mutate changes it slightly.
 - **Evolve:** nine takes; pick one or two and breed the next nine. **Set aside** keeps a version to compare with, equally loud.
@@ -114,6 +133,8 @@ sounding at the start.
 
 - Songs, effects and imported finished tracks, by project and tag, with search and instant preview.
 - **Game pack:** every finished sound and song of a project in one ZIP, with a list of lengths, loops, sections and tempo for programs.
+- **To-do list** (`server/todo.go`): what is still to be made, by project, with a kind, a priority and a note. Dropping a finished sound on an entry ticks it off. Requests from agents land on the same list. On a server with accounts everybody
+  sees the lists of the projects they were given.
 - Requests from agents: what, for which project, maximum length, number of variations. Saving a sound from a request answers it.
 
 ## 3. How it is built
@@ -164,6 +185,11 @@ The library has GeneralUser GS 2.0.3; its licence allows commercial music and so
 
 **Exports.** WAV (24-bit) and OGG Vorbis, both encoded in the browser, so the server needs no ffmpeg.
 A 4-minute 24-bit WAV is about 63 MB and sites often refuse uploads over 50 MB, so files go up in chunks.
+
+**Updates** (app only, `server/updates.go`). At start, and then at most once a day, the app asks GitHub for the latest release of the public repository. The page never talks to
+GitHub, and the question carries nothing but the program's name. Versions compare as numbers; drafts, early versions and builds that aren't a release themselves never count.
+Fragor downloads nothing: the button opens the release page. The notes from GitHub are shown as text only. The notes of the versions so far are in `docs/releases/` and built in.
+Labs and dedicated servers never ask.
 
 ## 4. Agents
 

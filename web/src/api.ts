@@ -1,8 +1,10 @@
 // Everything that talks to the server, and the browser's own copy of unsaved work.
 export interface FileRef { name: string; size: number; sum: string }
-export type Kind = 'song' | 'sound' | 'music' | 'sample' | 'inst' | 'preset'; // inst: recorded, from a SoundFont. preset: an instrument the user saved
+export type Kind = 'song' | 'sound' | 'music' | 'sample' | 'inst' | 'preset' | 'pattern'; // inst: recorded, from a SoundFont. preset: an instrument the user saved. pattern: notes with their instruments, see engine/patlib.ts
 export interface Item { id: string; kind: Kind; name: string; project: string; tags: string[]; rev: number; created: string; updated: string; deleted?: string; files: FileRef[]; data?: Record<string, any>; away?: boolean } // away: a sound of the session one is a guest in; its file comes over that connection
-export interface Req { id: string; project: string; kind: string; name: string; note: string; max?: number; variations?: number; from: string; status: 'open' | 'done' | 'declined'; item?: string; reply?: string; created: string }
+/** An entry of the to-do list. Those from agents say from which folder. */
+export interface Req { id: string; project: string; kind: string; name: string; note: string; max?: number; variations?: number; priority?: number; from: string; status: 'open' | 'done' | 'declined'; item?: string; reply?: string; created: string; updated?: string }
+export type Todo = Partial<Pick<Req, 'project' | 'kind' | 'name' | 'note' | 'max' | 'variations' | 'priority' | 'status' | 'item'>>;
 /** Small things that follow the user to every computer. projects: names made by hand, which may still be empty. fav and recent hold keys: p:<ready-made>, i:<item>, f:<effect>. */
 export interface Prefs { fav?: string[]; recent?: string[]; tips?: string[]; projects?: string[] }
 export interface Change { kind?: Kind; rev?: number; name?: string; project?: string; tags?: string[]; data?: unknown; doc?: unknown; files?: string[] }
@@ -32,7 +34,9 @@ export const api = {
   save: (id: string, c: Change) => call<Item>('PUT', 'items/' + id, js(c)),
   remove: (id: string) => call<Item>('DELETE', 'items/' + id),
   restore: (id: string) => call<Item>('POST', `items/${id}/restore`),
-  answer: (id: string, status: string, item = '', reply = '') => call<Req>('PUT', 'requests/' + id, js({ status, item, reply })),
+  addTodo: (c: Todo) => call<Req>('POST', 'requests', js(c)),
+  todo: (id: string, c: Todo) => call<Req>('PUT', 'requests/' + id, js(c)),
+  dropTodo: (id: string) => call<unknown>('DELETE', 'requests/' + id),
   /** When older versions of a song are from, in milliseconds. */
   versions: (id: string) => call<number[]>('GET', `items/${id}/versions`),
   keepVersion: (id: string) => call<number[]>('POST', `items/${id}/versions`),

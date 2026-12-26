@@ -42,7 +42,7 @@ type Item struct {
 	Data    json.RawMessage `json:"data,omitempty"` // small facts for lists: length, recipe, the song an export came from
 }
 
-// Request is a sound or piece an agent asked for.
+// Request is an entry of the to-do list: something to make, written down by the user or asked for by an agent.
 type Request struct {
 	ID      string    `json:"id"`
 	Project string    `json:"project"`
@@ -51,8 +51,10 @@ type Request struct {
 	Note    string    `json:"note"`
 	Max     float64   `json:"max,omitempty"`        // longest it may be, in seconds
 	Count   int       `json:"variations,omitempty"` // how many variations
-	From    string    `json:"from"`
-	Status  string    `json:"status"` // open, done, declined
+	From    string    `json:"from"`                 // the agent's folder, or who wrote it on a server with accounts
+	Status  string    `json:"status"`               // open, done, declined
+	Prio    int       `json:"priority,omitempty"`   // -1 low, 0 normal, 1 high
+	Owner   string    `json:"owner,omitempty"`      // the account that wrote it
 	Item    string    `json:"item,omitempty"`
 	Reply   string    `json:"reply,omitempty"`
 	Created time.Time `json:"created"`
@@ -63,7 +65,7 @@ var (
 	errNotFound = errors.New("not found")
 	errConflict = errors.New("changed elsewhere since it was opened")
 	errBad      = errors.New("bad request")
-	kinds       = []string{"song", "sound", "music", "sample", "inst", "preset"}
+	kinds       = []string{"song", "sound", "music", "sample", "inst", "preset", "pattern"}
 	idRe        = regexp.MustCompile(`^[a-f0-9]{16}$`)
 	prefRe      = regexp.MustCompile(`^[a-z]{1,20}$`)
 	fileRe      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.(wav|ogg|mp3|frgi)$`)
@@ -473,49 +475,130 @@ func (s *Store) saveRequests(rs []*Request) error {
 	return nil
 }
 
+// What an entry of the to-do list may be for. Fragor 0.5 knew the first two.
+var requestKinds = []string{"sound", "music", "ambience", "voice", "other"}
+
+func (r *Request) tidy() error {
+	r.Project, r.Name, r.Note, r.From, r.Reply = clean(r.Project, 80), clean(r.Name, 120), clean(r.Note, 2000), clean(r.From, 80), clean(r.Reply, 500)
+	if r.Name == "" {
+		return bad("say what is to be made")
+	}
+	if !slices.Contains(requestKinds, r.Kind) {
+		r.Kind = "sound"
+	}
+	r.Max, r.Count, r.Prio = min(max(r.Max, 0), 600), min(max(r.Count, 0), 10), min(max(r.Prio, -1), 1)
+	return nil
+}
+
+// ask is how agents add an entry. Asking twice for the same gives the one that is waiting.
 func (s *Store) ask(r Request) (Request, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r.Project, r.Name, r.Note, r.From = clean(r.Project, 80), clean(r.Name, 120), clean(r.Note, 2000), clean(r.From, 80)
-	if r.Name == "" || r.Project == "" {
+	if err := r.tidy(); err != nil || r.Project == "" {
 		return r, bad("a request needs a project and a name")
 	}
-	if r.Kind != "music" {
-		r.Kind = "sound"
-	}
-	r.Max, r.Count = min(max(r.Max, 0), 600), min(max(r.Count, 0), 10)
 	open := 0
 	for _, x := range s.requests {
 		if x.Status == "open" {
 			open++
 			if x.Project == r.Project && strings.EqualFold(x.Name, r.Name) {
-				return *x, nil // asked before and still waiting
+				return *x, nil
 			}
 		}
 	}
 	if open >= 200 {
 		return r, bad("200 requests are already waiting")
 	}
+	r.Owner = ""
+	return s.addRequest(r)
+}
+
+// note is how people add one.
+func (s *Store) note(r Request) (Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := r.tidy(); err != nil {
+		return r, err
+	}
+	if len(s.requests) >= 5000 {
+		return r, bad("the to-do list is full. Delete some finished entries first")
+	}
+	return s.addRequest(r)
+}
+
+func (s *Store) addRequest(r Request) (Request, error) {
 	r.ID, r.Status, r.Item, r.Reply, r.Created = newID(), "open", "", "", s.now().UTC()
 	r.Updated = r.Created
 	return r, s.saveRequests(append(slices.Clone(s.requests), &r))
 }
 
-func (s *Store) answer(id, status, item, reply string) (Request, error) {
+func (s *Store) request(id string) (Request, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !slices.Contains([]string{"open", "done", "declined"}, status) {
-		return Request{}, bad("unknown status %q", status)
+	if i := slices.IndexFunc(s.requests, func(r *Request) bool { return r.ID == id }); i >= 0 {
+		return *s.requests[i], nil
 	}
+	return Request{}, errNotFound
+}
+
+// RequestChange holds what is to be different. Nil fields stay as they are.
+type RequestChange struct {
+	Status, Item, Reply, Project, Kind, Name, Note *string
+	Max                                            *float64
+	Variations, Priority                           *int
+}
+
+func (s *Store) changeRequest(id string, c RequestChange) (Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	i := slices.IndexFunc(s.requests, func(r *Request) bool { return r.ID == id })
 	if i < 0 {
 		return Request{}, errNotFound
 	}
 	n := *s.requests[i]
-	n.Status, n.Item, n.Reply, n.Updated = status, item, clean(reply, 500), s.now().UTC()
+	for _, x := range []struct{ to, from *string }{{&n.Item, c.Item}, {&n.Reply, c.Reply}, {&n.Project, c.Project}, {&n.Kind, c.Kind}, {&n.Name, c.Name}, {&n.Note, c.Note}} {
+		if x.from != nil {
+			*x.to = *x.from
+		}
+	}
+	if c.Max != nil {
+		n.Max = *c.Max
+	}
+	if c.Variations != nil {
+		n.Count = *c.Variations
+	}
+	if c.Priority != nil {
+		n.Prio = *c.Priority
+	}
+	if c.Status != nil {
+		if !slices.Contains([]string{"open", "done", "declined"}, *c.Status) {
+			return Request{}, bad("unknown status %q", *c.Status)
+		}
+		n.Status = *c.Status
+	}
+	if n.Status == "open" { // opened again: nothing answers it any more
+		n.Item, n.Reply = "", ""
+	}
+	if n.Item != s.requests[i].Item && n.Item != "" && s.items[n.Item] == nil {
+		return Request{}, bad("there is no such sound")
+	}
+	if err := n.tidy(); err != nil {
+		return Request{}, err
+	}
+	n.Updated = s.now().UTC()
 	rs := slices.Clone(s.requests)
 	rs[i] = &n
 	return n, s.saveRequests(rs)
+}
+
+func (s *Store) dropRequest(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rs := slices.DeleteFunc(slices.Clone(s.requests), func(r *Request) bool { return r.ID == id })
+	if len(rs) == len(s.requests) {
+		return errNotFound
+	}
+	return s.saveRequests(rs)
 }
 
 func (s *Store) asked(project string) []Request {

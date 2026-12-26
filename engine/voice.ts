@@ -1,4 +1,5 @@
 import { Env, Rng, Svf, TAU, clamp, hz, pulse, read, saw, sine, tri } from './dsp.ts';
+import { between, blends, INST } from './defs.ts';
 import type { InstType, Multi, Params, Sample, Zone } from './types.ts';
 
 const TL = new Float32Array(128), TR = new Float32Array(128), SPREAD = [0, 0.93, -0.88, 0.58, -0.63, 0.29, -0.33]; // SPREAD: detuning and place of the extra layers, uneven so they don't beat in step
@@ -9,6 +10,7 @@ const osc = (w: number, p: number, dt: number) => (w === 0 ? saw(p, dt) : w === 
 export class Voice {
   alive = false; bus = ''; ch = ''; type: InstType = 'chip'; key = 60; vel = 1; gate = 0; wait = 0; age = 0; live = 0; amp = 1; kill = -1; cs = -1; ce = -1; li = -1; pan = 0; mate = 0; up = 0; // li: which extra layer of the instrument it is, -1 for the first sound; pan and up (semitones) are that layer's; mate: shared by the layers of one note. live: a held preview's id. amp: level outside the note's own strength. kill: samples until another channel cuts it off. cs, ce: the slice it plays
   p!: Params; smp: Sample | undefined; z: Zone | undefined; rng = new Rng();
+  private own: Params = {}; private ownType: InstType | '' = ''; private hard: Params | undefined; private soft: Params | undefined; private at = -1; // own: the knobs for a note of this strength, if the instrument has a soft end
   private sr = 44100; private cur = 60; private to = 60; private gl = 0; private n = 0;
   private ph = 0; private p2 = 0; private p3 = 0; private pos = 0; private inc = 1; private lfsr = 1; private last = 0; private e1 = 0; private e2 = 0; private hp = new Float32Array(6);
   private env = new Env(); private f = new Svf(); private f2 = new Svf();
@@ -23,6 +25,13 @@ export class Voice {
     if (type === 'multi' && z) { this.env.on(Math.max(z.a, p.a ?? 0, 0.001), Math.max(z.d * 0.4, 0.005), z.su, z.r * 0.6 + (p.r ?? 0), sr, z.h); this.pos = 0; return; }
     this.env.on(p.a ?? 0.002, p.d ?? 0.1, p.s ?? 1, p.r ?? 0.05, sr);
     if (this.smp) { const N = this.smp.l.length; if (this.cs >= 0) { this.cur = this.to = p.root ?? 60; this.gl = 0; } this.pos = p.rev ? N * (this.cs >= 0 ? this.ce : p.end ?? 1) - 1 : N * (this.cs >= 0 ? this.cs : p.start ?? 0); }
+  }
+  /** The knobs for a note of strength vel. moves: the automated ones, which are the same at every strength; now: where they stand. Works them out only when something changed, into an object the voice keeps. */
+  blend(type: InstType, hard: Params, soft: Params, vel: number, now: Params, moves: ((k: string) => boolean) | null): Params {
+    const o = this.own; if (this.ownType !== type) { for (const k in o) delete o[k]; this.ownType = type; this.hard = undefined; }
+    if (!moves && this.hard === hard && this.soft === soft && this.at === vel) return o;
+    for (const k in hard) o[k] = now[k]!; for (const d of INST[type].defs) { const s = soft[d.k]; if (s !== undefined && blends(d) && !moves?.(d.k)) o[d.k] = between(d, s, hard[d.k] ?? d.def, vel); }
+    this.hard = moves ? undefined : hard; this.soft = soft; this.at = vel; return o;
   }
   slide(key: number, samples: number) { this.to = key; this.gl = (key - this.cur) / Math.max(1, samples); }
   off() { if (this.type === 'drum' || (this.type === 'sample' && !this.p.loop)) return; this.env.off(); }

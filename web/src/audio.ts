@@ -2,7 +2,7 @@ import workletUrl from './worklet.ts?worker&url';
 import type { Fx, Instrument, Multi, PlayMode, Sample, Song } from '../../engine/types.ts';
 import { unpackMulti } from '../../engine/sf2.ts';
 import { fileUrl, type Item } from './api.ts';
-import { doc, itemOf, lib, oops, playMode, roomMode, Store, toast, together, ui } from './store.ts';
+import { doc, itemOf, lib, oops, playMode as songMode, roomMode, Store, toast, together, ui } from './store.ts';
 
 type Lists = Record<string, { ids: string[]; changed: { id: string }[] }>;
 export type ToEngine = { t: 'song'; song: Song } | { t: 'patch'; set: Partial<Song>; lists: Lists } | { t: 'sample'; id: string; s: Sample } | { t: 'multi'; id: string; m: Multi }
@@ -37,6 +37,8 @@ function sync() {
 }
 /** Where playing starts from, kept apart for the pattern and for the song. */
 export const cue = { pattern: 0, song: 0 };
+/** What plays now. The ghosts one wants to hear sound along, but only for oneself. */
+export const playMode = (): PlayMode => { const m = songMode(), u = ui.v; if (m.kind !== 'pattern' || !u.hearGhosts || u.simple || shared.on()) return m; const l = doc.v.song.patterns.filter(p => p.id !== m.id && u.ghostPats.includes(p.id)).map(p => p.id); return l.length ? { ...m, with: l } : m; };
 const kind = () => (ui.v.mode === 'pattern' ? 'pattern' as const : 'song' as const);
 const redraw = () => { for (const f of onTick) f(); };
 const patLen = () => doc.v.song.patterns.find(p => p.id === ui.v.pat)?.len ?? 16;
@@ -53,11 +55,18 @@ function modeChanged() {
   const k = modeKey(); if (k === lastMode) return; lastMode = k; const m = playMode(); if (ui.v.playing && shared.on()) return; // what everybody hears does not follow one person around
   if (!ui.v.playing) { heard = m; live.pos = rest(); redraw(); return; }
   const pat = m.kind === 'pattern' && heard.kind === 'pattern', same = k === JSON.stringify(heard), inside = m.kind === 'range' && heard.kind === 'range' && live.pos >= m.from && live.pos < m.to;
-  if (pat || same || inside) { pending = null; heard = m; post({ t: 'mode', gen: ++gen, mode: m, at: pat ? live.pos % patLen() : live.pos, keep: inside || same }); return; }
+  const was = heard; if (pat || same || inside) { pending = null; heard = m; post({ t: 'mode', gen: ++gen, mode: m, at: pat ? live.pos % patLen() : live.pos, keep: inside || same || (m.kind === 'pattern' && was.kind === 'pattern' && m.id === was.id) }); return; }
   const c = cue[kind()], at = m.kind === 'range' ? (c >= m.from && c < m.to ? c : m.from) : 0; pending = { mode: m, id: '' }; post({ t: 'next', mode: m, at });
 }
 function took(pos: number) { if (!pending) return; const { mode, id } = pending; pending = null; heard = mode; live.pos = pos; live.at = performance.now(); if (id) { lastMode = JSON.stringify(mode); ui.set({ section: id, looping: true, mode: 'section' }); for (const f of onSwitch) f(id); } redraw(); }
 
+export const playing = () => ui.v.playing;
+/** Plays a pattern after a count-in while a microphone listens. each gets the sound with the second of the music at which the singer heard what was playing. */
+export async function listenIn(mic: MediaStream, o: { mode: PlayMode; lead: number; step: number; click: boolean }, each: (x: Float32Array, at: number, sr: number) => void) {
+  await start(); const c = ctx!, src = c.createMediaStreamSource(mic), n = new AudioWorkletNode(c, 'fragor-ear', { numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' }); src.connect(n); n.connect(c.destination); const metro = ui.v.metro, when = c.currentTime + 0.25, late = (c.outputLatency || 0) + (c.baseLatency || 0) + ((mic.getAudioTracks()[0]?.getSettings() as { latency?: number }).latency ?? 0.01), zero = when + o.lead * o.step + late;
+  n.port.onmessage = ({ data }: MessageEvent<{ s: Float32Array; at: number }>) => each(data.s, data.at - zero, c.sampleRate); post({ t: 'metro', on: o.click }); lastMode = modeKey(); pending = null; heard = o.mode; post({ t: 'play', gen: ++gen, mode: o.mode, at: 0, lead: o.lead, when }); live.pos = -o.lead; live.at = performance.now() + 250; ui.set({ playing: true });
+  return { close() { n.port.onmessage = null; src.disconnect(); n.disconnect(); post({ t: 'metro', on: metro }); } };
+}
 /** While listening together, playing, stopping and jumping are asked of everybody (listen.ts). */
 export const shared = { on: () => false, ask: (_playing: boolean, _pos: number, _mode: PlayMode) => {} };
 /** Starts at a moment of performance.now(), or as soon after it as this computer can. at tells the place for a moment. */
@@ -103,6 +112,8 @@ export async function hear(s: Sample | null, g = 0.8) { if (!s && !node) return;
 /** Plays an effect from the library over the music, as a game would. */
 export async function shot(id: string, g = 0.8) { await start(); await loadSound(id); post({ t: 'shot', id, g }); }
 
+/** Gives the engine an instrument that is not in the library. Its id starts with ~. */
+export const lend = (id: string, m: Multi) => { multis.set(id, m); post({ t: 'multi', id, m }); };
 const dec = new OfflineAudioContext(2, 1, SR);
 export async function decode(b: ArrayBuffer): Promise<Sample> { const a = await dec.decodeAudioData(b).catch(() => { throw new Error('Chrome cannot read this sound file.'); }); return { sr: a.sampleRate, l: a.getChannelData(0).slice(), ...(a.numberOfChannels > 1 ? { r: a.getChannelData(1).slice() } : {}) }; }
 export const mainFile = (i: Item) => i.files.find(f => f.name.endsWith('.ogg')) ?? i.files.find(f => /\.(wav|mp3|frgi)$/.test(f.name));
@@ -110,6 +121,7 @@ export async function fetchFile(i: Item, f = mainFile(i)): Promise<ArrayBuffer> 
 const wait = new Map<string, Promise<void>>(), sums = new Map<string, string>();
 /** Loads a library sound for the engine, and again when it was changed since. */
 export function loadSound(id: string): Promise<void> {
+  if (id[0] === '~') return multis.has(id) ? Promise.resolve() : Promise.reject(new Error('This sound is still being worked out. Try again in a moment.'));
   const i = itemOf(id), f = i && mainFile(i); if (!i || !f) return Promise.reject(new Error('A sound this song uses is no longer in the library.'));
   if (sums.get(id) === f.sum) return wait.get(id)!; sums.set(id, f.sum);
   const p = (async () => { const b = await fetchFile(i, f); if (i.kind === 'inst') { const m = unpackMulti(b); multis.set(id, m); post({ t: 'multi', id, m }); } else { const s = await decode(b); samples.set(id, s); post({ t: 'sample', id, s }); } })();

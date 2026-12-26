@@ -14,9 +14,12 @@ I'm making a game and needed a lightweight collaborative DAW I could also use in
 
 - **Patterns & playlist** — inspired by FL Studio, just lighter: channel rack, piano roll, automation, effects, song sections, and seamless loops.
 - **Sound effect maker** — pick a starting sound (or build one in the retro step tracker), breed variations, and export a bunch of footsteps or hits that don't all sound identical.
-- **Instrument maker** — roll a random bass, bell, or pad with a click, evolve it across nine relatives, stack up to four layers, and jam on it right away.
+- **Help when you're stuck** — a melody and beat wizard with a dice, ready figures, glowing suggestions, or just sing the tune in your head and it becomes notes (your voice isn't recorded, only its pitch is measured).
+- **Painted sounds** — draw what it should sound like, as an instrument or a layer of a sound effect.
+- **Instrument maker** — roll a random bass, bell, or pad with a click, evolve it across nine relatives, stack up to four layers, give soft and hard notes their own sound, and jam on it right away.
 - **CLAP & VST3 plugins** — open your own synths inside the desktop app, tweak them in their native window, and sample them into instruments that play everywhere (even for friends who don't own the plugin).
 - **Sound shelves & imports** — browse built-in drums, keys, leads, and chiptune sounds in the sidebar or full picker, or drop in your own WAV, OGG, MP3, and SoundFont (`.sf2`) files.
+- **Patterns to reuse & a to-do list** — keep patterns with their instruments for any song, and write down what each project still needs.
 - **Built for games** — group music and SFX by project, preview section transitions and SFX ducking right over your track, and export the whole project as a single ZIP with lengths, loop points, and tempo.
 - **Live collaboration** — invite friends to the same song with live cursors and instant edits. Everyone can play back on their own, or sync up with **Listen together**.
 
@@ -32,6 +35,8 @@ It ships as a single executable for Windows and Linux. It opens in its own app w
 
 - **Windows:** run `fragor.exe` (it isn't code-signed, so SmartScreen may ask if you trust it).
 - **Linux:** `chmod +x fragor-linux-amd64 && ./fragor-linux-amd64`
+
+The app asks GitHub once a day whether there is a newer version and shows a red dot at the logo if so. It sends nothing about you, downloads nothing by itself, and can be switched off there.
 
 ### Building from source
 

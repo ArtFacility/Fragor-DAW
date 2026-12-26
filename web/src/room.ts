@@ -1,6 +1,7 @@
 // The state of the Effects room: the sound being made, its undo and what it is saved as.
 import { useEffect, useRef, useState } from 'react';
 import { newKind, sound, variant, type Effect } from '../../engine/effect.ts';
+import { safe } from '../../engine/sfx.ts';
 import type { Retro } from '../../engine/retro.ts';
 import type { Sample } from '../../engine/types.ts';
 import type { Item } from './api.ts';
@@ -14,7 +15,7 @@ const ALL: boolean[] = Array(10).fill(true); let seed = Date.now() % 100000;
 export const room = new Store<Room>({ patch: newKind(false, 'Splat', 7), other: newKind(true, 'Coin', 3), past: [], ahead: [], keep: ALL, name: 'Splat', project: '', tags: 'splat', item: '', at: 0, aside: null, takes: null, before: [], picked: [], wild: 40 });
 // The sound in hand survives closing the window, saved or not.
 const HAND = ['patch', 'other', 'keep', 'name', 'project', 'tags', 'item'] as const; let handT = 0, wrote: unknown[] = [];
-try { const h = JSON.parse(localStorage.getItem(kept('fragor-effect')) ?? 'null'); if (h) { sound(h.patch, samples, 44100, multis); room.set(h); } } catch { localStorage.removeItem(kept('fragor-effect')); }
+try { const h = JSON.parse(localStorage.getItem(kept('fragor-effect')) ?? 'null'); if (h) { for (const k of ['patch', 'other']) if (h[k]?.layers) h[k] = safe(h[k]); sound(h.patch, samples, 44100, multis); room.set(h); } } catch { localStorage.removeItem(kept('fragor-effect')); }
 room.sub(() => { const now = HAND.map(k => room.v[k]); if (now.every((x, i) => x === wrote[i])) return; wrote = now; clearTimeout(handT); handT = window.setTimeout(() => { try { localStorage.setItem(kept('fragor-effect'), JSON.stringify(Object.fromEntries(HAND.map(k => [k, room.v[k]])))); } catch { /* full: the sound is only not remembered */ } }, 400); });
 lib.sub(() => { if (lib.v.ready && !fetched) { fetched = true; fetchFor(room.v.patch); } }); let fetched = false;
 let lastKey = '', lastT = 0;
@@ -48,7 +49,7 @@ export function fetchFor(p: Effect) { if ('mode' in p) return; for (const l of p
 export const hearNow = () => hearSound(soundOf(room.v.patch));
 /** Opens a saved sound with everything as it was. */
 export function openSound(i: Item) {
-  const p = i.data?.patch as Effect | undefined; if (!p) { toast('This sound has no recipe to open.', true); return; } lastKey = ''; hand.n++; const r = room.v, was = 'mode' in r.patch, is = 'mode' in p;
+  const raw = i.data?.patch as Effect | undefined, p = raw && !('mode' in raw) ? safe(raw) : raw; if (!p) { toast('This sound has no recipe to open.', true); return; } lastKey = ''; hand.n++; const r = room.v, was = 'mode' in r.patch, is = 'mode' in p;
   room.set({ patch: p, ...(was !== is ? { other: r.patch } : {}), past: [], ahead: [], takes: null, keep: (i.data!.keep as boolean[]) ?? ALL, name: i.name, project: i.project, tags: i.tags.join(', '), item: i.id }); go('effects');
   fetchFor(p);
 }

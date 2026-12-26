@@ -1,11 +1,12 @@
 // The Effects room's generator: layers of simple sound sources under eight sliders that shape the whole.
 import { Rng, Svf, TAU, clamp, pulse, read, saw, tri } from './dsp.ts';
+import { checked, renderPaint, type Picture } from './paint.ts';
 import { render } from './render.ts';
 import { channel, inst, newSong, pattern } from './song.ts';
 import { defaults, FX } from './defs.ts';
 import type { Fx, FxType, Instrument, Multi, Note, Params, Sample } from './types.ts';
 
-export type LayerType = 'tone' | 'noise' | 'pops' | 'shards' | 'sample' | 'voice' | 'synth';
+export type LayerType = 'tone' | 'noise' | 'pops' | 'shards' | 'sample' | 'voice' | 'synth' | 'paint';
 /** Drawn by hand, read from left to right over the layer's life, 0..1. pitch and cut: the middle changes nothing. */
 export interface Curves { pitch?: number[]; vol?: number[]; cut?: number[] }
 export interface Layer {
@@ -21,6 +22,7 @@ export interface Layer {
   sample?: string; from: number; to: number; back: boolean; // sample: trim 0..1, reversed
   rate?: number; // voice: syllables a second. pops and shards: how many a second
   inst?: Instrument; fx?: Fx[]; run?: Note[]; beat?: number; // synth: an instrument, its notes in steps, and how long a step lasts
+  pic?: Picture; // paint: the picture it sounds like
   curve?: Curves;
 }
 export const SHAPE = ['Pitch', 'Pitch drop', 'Length', 'Punch', 'Grit', 'Brightness', 'Wobble', 'Crush'] as const;
@@ -89,6 +91,11 @@ function playRun(l: Layer, p: Patch, samples: Map<string, Sample>, multis: Map<s
   s.bpm = 15 / beat; const c = channel('', l.inst, '', 0.8, 'c'); c.fx = l.fx ?? []; s.channels = [c]; s.master = { ...s.master, vol: 1, fx: [] }; s.patterns = [pattern('', '', Math.ceil(len) + 1, { c: l.run.map(n => ({ ...n, k: n.k + move })) }, 'p')];
   const x = render(s, { samples, multis }, { mode: { kind: 'pattern', id: 'p' }, sr, tail: 5, quiet: true }), o = x.l; if (x.r) for (let i = 0; i < o.length; i++) o[i] = (o[i]! + x.r[i]!) * 0.5; let n = o.length; while (n > 256 && Math.abs(o[n - 1]!) < 3e-4) n--; return o.slice(0, Math.min(n, sr * 12));
 }
+/** How a painted layer is worked out: how much higher than it was painted, how much longer, and by which chances. */
+export const paintOf = (l: Layer, p: Patch) => ({ f0: Math.pow(2, (l.pitch + (p.shape[0]! - 50) * 0.6) / 12), seed: p.seed, stretch: Math.pow(2, (p.shape[2]! - 50) / 50) * l.decay / 100 });
+function painted(l: Layer, p: Patch, sr: number): Float32Array { if (!l.pic || typeof l.pic.px !== 'string') return new Float32Array(256); const { f0, ...o } = paintOf(l, p); const b = renderPaint(l.pic, f0, { ...o, sr }); let hi = 0; for (const x of b) hi = Math.max(hi, Math.abs(x)); const g = Math.min(4, 0.8 / Math.max(hi, 1e-6)); return b.map(x => x * g); } // a line alone is quiet, so that many fit into a picture; beside other layers it needs more
+/** A sound from a file or another window: pictures that are damaged or too big are left out. */
+export const safe = (p: Patch): Patch => (p.layers.some(l => l.pic) ? { ...p, layers: p.layers.map(l => { if (!l.pic) return l; const { pic: _, ...o } = l, pic = checked(l.pic); return pic ? { ...o, pic } : o; }) } : p);
 /** The trimmed part of a sample at its pitch, forwards or backwards. */
 function cutOut(l: Layer, bank: Map<string, Sample>, sr: number): Float32Array { const s = bank.get(l.sample ?? ''); if (!s) return new Float32Array(256); const st = Math.pow(2, l.pitch / 12) * s.sr / sr, A = l.from * s.l.length, B = Math.max(A + 2, l.to * s.l.length), o = new Float32Array(Math.min(sr * 12, Math.max(1, Math.floor((B - A) / st)))); for (let i = 0; i < o.length; i++) o[i] = read(s.l, l.back ? B - 1 - i * st : A + i * st) * Math.min(1, (o.length - i) / 200); return o; }
 /** Bends, filters and shapes a recording by the layer's sliders and curves. */
@@ -112,11 +119,11 @@ function speak(l: Layer, o: Float32Array, a0: number, n: number, sr: number, f0:
 export function renderSfx(p: Patch, bank: Map<string, Sample>, sr = 44100, only?: string, multis: Map<string, Multi> = NONE): Float32Array {
   const D = seconds(p), [pitch, drop, , punch, grit, bright, wob, crush] = p.shape as [number, number, number, number, number, number, number, number], f0 = 40 * Math.pow(2, pitch / 100 * 5);
   const loop = p.loop ?? 0, over = loop ? Math.min(loop / 3, 1.2) : 0, notes = new Map<Layer, Float32Array>(); // over: a loop runs on this much longer, to be blended into its start
-  let end = 0; const live = p.layers.filter(l => l.on && (!only || l.id === only)), span = (l: Layer) => { if (l.type === 'synth') { let b = notes.get(l); if (!b) notes.set(l, (b = playRun(l, p, bank, multis, sr))); return b.length / sr; } if (loop && l.type !== 'sample') return loop + over; const s = l.type === 'sample' ? bank.get(l.sample ?? '') : undefined; return s ? s.l.length / s.sr * Math.max(0.01, l.to - l.from) / Math.pow(2, l.pitch / 12) : D * l.decay / 100; }, bent = (l: Layer) => l.type === 'synth' || (l.type === 'sample' && (l.curve || loop)); // laid out as a finished recording first
+  let end = 0; const live = p.layers.filter(l => l.on && (!only || l.id === only)), span = (l: Layer) => { if (l.type === 'synth') { let b = notes.get(l); if (!b) notes.set(l, (b = playRun(l, p, bank, multis, sr))); return b.length / sr; } if (l.type === 'paint') { let b = notes.get(l); if (!b) notes.set(l, (b = painted(l, p, sr))); return b.length / sr; } if (loop && l.type !== 'sample') return loop + over; const s = l.type === 'sample' ? bank.get(l.sample ?? '') : undefined; return s ? s.l.length / s.sr * Math.max(0.01, l.to - l.from) / Math.pow(2, l.pitch / 12) : D * l.decay / 100; }, bent = (l: Layer) => l.type === 'synth' || l.type === 'paint' || (l.type === 'sample' && (l.curve || loop)); // laid out as a finished recording first
   for (const l of p.layers) if (l.on && !(loop && bent(l))) end = Math.max(end, l.delay + l.attack + span(l));
   const N = loop ? Math.floor((loop + over) * sr) : Math.max(256, Math.min(sr * 10, Math.ceil((Math.max(end, ...live.filter(l => l.curve?.pitch && bent(l)).map(l => l.delay + span(l) * 2)) + 0.02) * sr))), o = new Float32Array(N), whole = loop ? Math.floor(loop * sr) : N, late: [Layer, Float32Array][] = [];
   live.forEach(l0 => {
-    if (bent(l0)) { late.push([l0, layOut(l0, l0.type === 'synth' ? (span(l0), notes.get(l0)!) : cutOut(l0, bank, sr), sr, bright)]); return; } const l = loop ? { ...l0, attack: 0, delay: 0 } : l0, cv = l.curve, vc = cv?.vol, pc = cv?.pitch, cc = cv?.cut;
+    if (bent(l0)) { late.push([l0, layOut(l0, l0.type === 'synth' || l0.type === 'paint' ? (span(l0), notes.get(l0)!) : cutOut(l0, bank, sr), sr, bright)]); return; } const l = loop ? { ...l0, attack: 0, delay: 0 } : l0, cv = l.curve, vc = cv?.vol, pc = cv?.pitch, cc = cv?.cut;
     const r = new Rng(p.seed * 31 + (p.layers.indexOf(l0) + 1) * 7001), d = span(l), a0 = Math.floor(l.delay * sr), n = Math.min(N - a0, Math.floor((l.attack + d) * sr)), g = l.level / 100, noisy = l.type === 'noise' || l.wave === 2 && l.type !== 'tone';
     const f = new Svf(), hp = new Svf(), fc = 90 * Math.pow(2, clamp(l.cut * 0.6 + bright * 0.4, 0, 100) / 100 * 7.6), k = 4 + punch / 22, dropAll = l.drop + (l.type === 'tone' && l.drop >= 0 ? drop / 100 * 22 : 0); let ph = r.next() * (l.type === 'tone' ? 0 : 1), low = 0, crack = 0, was = 0, wph = r.next(), drift = 0;
     const amp = noisy ? 0.35 + grit / 130 : 1;

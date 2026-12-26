@@ -17,8 +17,8 @@ async function suite(name, port) {
   const dir = join(tmp, name), out = [], base = `http://127.0.0.1:${port}/`, errors = []; mkdirSync(dir, { recursive: true }); if (process.env.DATA) cpSync(process.env.DATA, join(dir, 'data'), { recursive: true }); let server, bad = 0;
   const start = () => { server = spawn(exe, ['-addr', `127.0.0.1:${port}`, '-data', join(dir, 'data'), '-web', join(root, 'build/web')], { stdio: 'ignore' }); return until(async () => (await fetch(base + 'api/library')).ok); };
   const ok = (c, what, extra = '') => { out.push(`${c ? 'ok  ' : 'FAIL'} ${what}${c || extra === '' ? '' : '  -> ' + extra}`); if (c) passed++; else { failed++; bad++; } return c; };
-  await start();
-  const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? (win ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'), headless: true, userDataDir: join(dir, 'profile'), args: ['--autoplay-policy=user-gesture-required', '--mute-audio'], defaultViewport: { width: 1600, height: 950 } });
+  await start(); const mod = await import(`./${name}.mjs`);
+  const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? (win ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'), headless: true, userDataDir: join(dir, 'profile'), args: ['--autoplay-policy=user-gesture-required', '--mute-audio', ...(mod.flags?.(dir) ?? [])], defaultViewport: { width: 1600, height: 950 } });
   const watch = async page => { page.on('pageerror', e => errors.push('page: ' + e.message)); page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
     await page.evaluateOnNewDocument(() => { if (location.protocol === 'http:' && !localStorage.getItem('fragor')) localStorage.setItem('fragor', '{"sound":true}'); }); // most suites turn its knobs; simple.mjs checks that it starts folded
     return page; };
@@ -54,7 +54,7 @@ async function suite(name, port) {
     /** Somebody else, with a browser memory of their own. */
     another: async (at = base) => { const c = await browser.createBrowserContext(), p = await watch(await c.newPage()); await p.setViewport({ width: 1600, height: 950 }); const h = hands(p); h.leave = () => c.close(); if (at) await h.open(p, at); return h; },
   });
-  try { await t.open(); await (await import(`./${name}.mjs`)).default(t); }
+  try { await t.open(); await mod.default(t); }
   catch (e) { failed++; bad++; out.push('FAIL ' + e.stack.split('\n').slice(0, 4).join('\n       ')); await t.shot('error-' + name).catch(() => {}); out.push('     on screen: ' + (await t.text().catch(() => '')).slice(0, 200).replace(/\n/g, ' | ')); }
   const real = errors.filter(e => !(t.expect ?? /^$/).test(e)); ok(!real.length, 'no errors in the console', real.slice(0, 5).join('\n     '));
   await browser.close().catch(() => {}); server.kill(); console.log(`\n${name}${bad ? `: ${bad} failed` : ''}\n  ` + (process.env.QUIET ? out.filter(l => !l.startsWith('ok')) : out).join('\n  '));

@@ -49,6 +49,10 @@ export const fromUnit = (d: Def, u: number) => {
   const v = d.log ? d.min * Math.pow(d.max / d.min, u) : d.min + u * (d.max - d.min);
   return d.opts || d.unit === 'oct' && d.k === 'oct' || d.unit === 'key' ? Math.round(v) : v;
 };
+/** Whether a knob can stand between two places. Choices, whole octaves and keys can't. */
+export const blends = (d: Def) => !d.opts && d.k !== 'oct' && d.unit !== 'key';
+/** A knob for a note of strength v, 0..1, between its place for the softest and for the hardest, evenly along its own travel. */
+export const between = (d: Def, soft: number, hard: number, v: number) => (v >= 1 || soft === hard ? hard : v <= 0 ? soft : fromUnit(d, toUnit(d, soft) + (toUnit(d, hard) - toUnit(d, soft)) * v));
 const VOL: Def = n('vol', 'Volume', 0, 1.25, 0.8), PAN: Def = n('pan', 'Pan', -1, 1, 0);
 
 /** The knob an automation target names: ch/<id>/vol, ch/<id>/p/<param>, tr/<id>/fx/<fx id>/<param>, send/<n>/vol, master/vol... */

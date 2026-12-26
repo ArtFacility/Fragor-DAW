@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { COLORS, me, moveTo, onPlaces, onReact, party, places, SHAPES, type At } from './live.ts';
 import { go, Store, ui, type Room } from './store.ts';
+import { Reaction } from './reactions.tsx';
 import { Icon } from './ui.tsx';
 
 type Spot = [string, number, number];
@@ -57,7 +58,7 @@ export function Cursors() {
   }, [follow]);
   const who = folk.find(p => p.id === follow && p.here), theirs = where.use(w => w.at[follow]?.r); useEffect(() => { if (follow && !who) party.set({ follow: 0 }); }, [follow, who]);
   return <><div ref={box} className="cursors" aria-hidden="true">{on && folk.filter(p => p.here && p.id !== mine).map(p => <div key={p.id} className="cursor" data-id={p.id} style={{ display: 'none', color: COLORS[p.slot] }}><svg width="16" height="18" viewBox="0 0 16 18"><path d="M1 1l5 15 2.600-6.200L15 7.500z" fill="currentColor" stroke="#0C0D10" strokeWidth="1.200" strokeLinejoin="round" /></svg><b style={{ background: COLORS[p.slot] }}><Icon p={SHAPES[p.slot]!} s={8} />{p.name}</b></div>)}
-    {floats.map(f => <div key={f.id} className="float" style={{ left: f.x, top: f.y }} onAnimationEnd={() => setFloats(l => l.filter(x => x.id !== f.id))}>{f.e}<i style={{ color: COLORS[f.slot] }}>{f.name}</i></div>)}</div>
+    {floats.map(f => <div key={f.id} className="float" style={{ left: f.x, top: f.y }} onAnimationEnd={() => setFloats(l => l.filter(x => x.id !== f.id))}><Reaction e={f.e} s={34} /><i style={{ color: COLORS[f.slot] }}>{f.name}</i></div>)}</div>
     {who && <div className="following" role="status" style={{ borderColor: COLORS[who.slot] }}>Following {who.name}{theirs === 'effects' || theirs === 'instruments' || theirs === 'library' ? `, who is in the ${theirs === 'effects' ? 'Effects room' : theirs === 'instruments' ? 'Instruments room' : 'Library'}` : ''}<button className="small" onClick={() => party.set({ follow: 0 })}>Let go</button></div>}</>;
 }
 /** Places come from other people's computers, so only what looks like one gets through. */

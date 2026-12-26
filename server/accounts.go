@@ -260,9 +260,9 @@ func (u *User) sees(it Item) bool {
 	return ok || it.Kind != "song" && u.acc.used(u)[it.ID]
 }
 
-// used lists the sounds that the songs somebody may open are made of, wherever those sounds are kept.
+// used lists the sounds that the songs and saved patterns somebody may open are made of, wherever those sounds are kept.
 func (a *Accounts) used(u *User) map[string]bool {
-	songs := a.store.list(func(it *Item) bool { return it.Kind == "song" && it.Deleted == nil })
+	songs := a.store.list(func(it *Item) bool { return (it.Kind == "song" || it.Kind == "pattern") && it.Deleted == nil })
 	out := map[string]bool{}
 	for _, it := range songs {
 		a.mu.Lock()

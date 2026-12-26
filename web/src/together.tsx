@@ -1,4 +1,6 @@
 // Making music together, as it looks: starting and joining a session, who is there, what they may do, and the chat.
+import { reactionName } from '../../engine/reactions.ts';
+import { Reaction } from './reactions.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { SWITCHES, type May } from '../../engine/may.ts';
 import { about, learn, visiting } from './about.ts';
@@ -80,7 +82,7 @@ export function Panel() {
       <label className="row sm" data-tip="Everybody who ticks this hears the same thing at the same moment. Play, stop and jumps count for all of them"><input type="checkbox" checked={!!self?.listen} onChange={e => listen(e.target.checked)} />Listen together</label>
       {!mine && p.opts.copy && <button className="small" onClick={() => void keepCopy().catch(oops)}>Keep a copy of the song</button>}</div>}
     <div className="chat" ref={list} role="log" aria-label="Chat">{p.chat.map((l, i) => { const w = p.people.find(x => x.id === l.by), again = p.chat[i - 1]?.by === l.by; return <p key={l.t + ':' + i}>{!again && <strong style={{ color: w ? COLORS[w.slot] : 'var(--dim)' }}>{l.name}</strong>}<span className="sel-text">{l.text}</span></p>; })}{!p.chat.length && <p className="dim sm">Say hello. What you write here is not kept after the session.</p>}</div>
-    {!over && <><div className="reacts" role="group" aria-label="Reactions">{p.reactions.map(e => <button key={e} className="ghost" aria-label={`React with ${e}`} onClick={() => react(e, lastSpot)}>{e}</button>)}</div>
+    {!over && <><div className="reacts" role="group" aria-label="Reactions">{p.reactions.map(e => <button key={e} className="ghost" aria-label={`React with ${reactionName(e)}`} data-tip={reactionName(e)} onClick={() => react(e, lastSpot)}><Reaction e={e} s={22} /></button>)}</div>
       <form className="row" style={{ padding: 10 }} onSubmit={e => { e.preventDefault(); if (text.trim()) chat(text); setText(''); }}><input className="grow" aria-label="Write to everybody" placeholder="Write to everybody" maxLength={500} value={text} onChange={e => setText(e.target.value)} /></form>
       <div className="row" style={{ padding: '0 10px 10px' }}>{mine ? <button className="grow bad" onClick={() => void confirmed('End the session?', 'The song is saved in your library. Everybody else is disconnected.', 'End it').then(y => { if (y) end(); })}>End the session</button> : <button className="grow" onClick={() => leave()}>Leave</button>}</div></>}</aside>;
 }

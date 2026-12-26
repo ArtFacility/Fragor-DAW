@@ -4,7 +4,7 @@ import type { Multi, Sample, Zone } from './types.ts';
 
 /** One key, pressed at the start and held as long as all the others. */
 export interface Take { key: number; vel: number; s: Sample }
-export interface Plan { lo: number; hi: number; step: number; hold: number; tail: number; vels: number[]; kit?: boolean } // hold and tail in seconds. vels: how hard, softest first. kit: every key is a sound of its own
+export interface Plan { lo: number; hi: number; step: number; hold: number; tail: number; vels: number[]; kit?: boolean; still?: number; once?: boolean } // still: from this second on the sound is known to stay the same, so the loop goes there. once: it is known to have no loop. hold and tail in seconds. vels: how hard, softest first. kit: every key is a sound of its own
 export const keysOf = (p: Plan) => { const l: number[] = []; for (let k = p.lo; k <= p.hi; k += p.kit ? 1 : p.step) l.push(k); return l; };
 export const RATE = 44100;
 
@@ -20,11 +20,11 @@ export function holdsOn(s: Sample, hold: number): boolean {
   if (hold < 0.8) return false; const w = Math.round(s.sr * 0.05), top = (a: number, b: number) => { let m = 0; for (let i = Math.floor(a * hold * s.sr); i + w <= b * hold * s.sr; i += w) m = Math.max(m, rms(s, i, i + w)); return m; }, early = top(0.4, 0.7), late = top(0.7, 1); return late > 1e-4 && late > early * 0.7 && late > top(0, 0.4) * 0.05;
 }
 /** Where a held sound can go round, so that the step back is the least noticeable. */
-export function loopOf(s: Sample, hold: number): { ls: number; le: number } {
+export function loopOf(s: Sample, hold: number, still?: number): { ls: number; le: number } {
   const sr = s.sr, end = Math.min(s.l.length, Math.floor(hold * sr)) - 64, w = Math.round(sr * 0.04);
   const m = new Float32Array(s.l.length); for (let i = 0; i < m.length; i++) m[i] = s.l[i]! + (s.r ? s.r[i]! : 0);
   const score = (q: number, by: number) => { let xy = 0, xx = 1e-12, yy = 1e-12; for (let i = 0; i < w; i += by) { const x = m[end - w + i]!, y = m[q - w + i]!; xy += x * y; xx += x * x; yy += y * y; } return xy / Math.sqrt(xx * yy) - 0.15 * Math.abs(Math.log(yy / xx)); };
-  let best = -9, ls = 0; const from = Math.floor(sr * hold * 0.3), to = Math.floor(sr * hold * 0.7); for (let q = from; q < to; q += 3) { const c = score(q, 8); if (c > best) { best = c; ls = q; } }
+  let best = -9, ls = 0; const from = still === undefined ? Math.floor(sr * hold * 0.3) : Math.floor(sr * (still + 0.22)), to = still === undefined ? Math.floor(sr * hold * 0.7) : end - Math.floor(sr * 0.4); for (let q = from; q < to; q += 3) { const c = score(q, 8); if (c > best) { best = c; ls = q; } }
   const near = ls; best = -9; for (let q = Math.max(w, near - 4); q <= near + 4; q++) { const c = score(q, 1); if (c > best) { best = c; ls = q; } } return { ls, le: end };
 }
 /** Blends the end of the loop into what comes before its start, so that going round is smooth. */
@@ -35,9 +35,9 @@ const LOUD = -17, HIT = -14; // a channel at its usual volume takes 4 dB off; th
 export function capture(name: string, takes: Take[], plan: Plan, release: number): Multi {
   const keys = keysOf(plan), samples: Sample[] = [], zones: Zone[] = [], heard = takes.filter(t => peakOf(t.s) > 1e-4), out: Multi = { name, samples, zones }; if (!heard.length) return out;
   const vels = [...plan.vels].sort((a, b) => a - b), louds = heard.filter(t => t.vel === vels.at(-1)).map(t => loudest(t.s) - 20 * Math.log10(t.vel / 0.8)).sort((a, b) => a - b), mid = louds[louds.length >> 1] ?? LOUD, up = Math.pow(10, ((plan.kit ? HIT : LOUD) - mid) / 20);
-  const round = !plan.kit && heard.filter(t => holdsOn(t.s, plan.hold)).length > heard.length / 2; // all keys do the same, or some would stop sooner than their neighbours
+  const round = !plan.kit && !plan.once && (plan.still !== undefined || heard.filter(t => holdsOn(t.s, plan.hold)).length > heard.length / 2); // all keys do the same, or some would stop sooner than their neighbours
   for (const t of heard) {
-    const { sr } = t.s, i = keys.indexOf(t.key), v = vels.indexOf(t.vel), pk = peakOf(t.s), loop = round ? loopOf(t.s, plan.hold) : undefined; let n = t.s.l.length; if (loop) n = loop.le + 32; else { const w = Math.round(sr * 0.02); while (n > w * 2 && rms(t.s, n - w, n) < pk * 0.0005) n -= w; }
+    const { sr } = t.s, i = keys.indexOf(t.key), v = vels.indexOf(t.vel), pk = peakOf(t.s), loop = round ? loopOf(t.s, plan.hold, plan.still) : undefined; let n = t.s.l.length; if (loop) n = loop.le + 32; else { const w = Math.round(sr * 0.02); while (n > w * 2 && rms(t.s, n - w, n) < pk * 0.0005) n -= w; }
     const same = !t.s.r || t.s.l.every((x, j) => Math.abs(x - t.s.r![j]!) < pk * 0.002), sides = same ? [t.s.l] : [t.s.l, t.s.r!], k = 0.97 / pk, half = plan.kit ? 0 : plan.step;
     sides.forEach((c, side) => {
       const x = c.slice(0, n); for (let j = 0; j < n; j++) x[j]! *= k; if (loop) { let xy = 0, xx = 1e-12, yy = 1e-12; for (let j = 1; j < 1500; j++) { const p = x[loop.le - j]!, q = x[loop.ls - j]!; xy += p * q; xx += p * p; yy += q * q; } smooth(x, loop.ls, loop.le, Math.round(sr * 0.2), xy / Math.sqrt(xx * yy)); } else { const f = Math.min(n, Math.round(sr * 0.03)); for (let j = 0; j < f; j++) x[n - 1 - j]! *= j / f; }

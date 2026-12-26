@@ -95,10 +95,10 @@ func makeSong() *node {
 	fx := object(fields{"id": id, "type": text(20), "on": yes, "p": fxP}, fields{"src": id})
 	fx.byType = fxT
 	fxs := listOf(fx, 32)
-	under := object(fields{"type": text(20), "p": instP}, fields{"label": name, "gain": n(0, 20)}) // no sample: see InstLayer in engine/types.ts
+	under := object(fields{"type": text(20), "p": instP}, fields{"soft": instP, "label": name, "gain": n(0, 20)}) // no sample: see InstLayer in engine/types.ts
 	under.byType = instT
 	layer := object(fields{"inst": under, "vol": n(0, 2), "pan": pan, "tune": n(-36, 36)}, fields{"off": yes})
-	inst := object(fields{"type": text(20), "p": instP}, fields{"sample": id, "label": name, "gain": n(0, 20), "cuts": listOf(n(0, 1), 256), "more": listOf(layer, 3)})
+	inst := object(fields{"type": text(20), "p": instP}, fields{"soft": instP, "sample": id, "label": name, "gain": n(0, 20), "cuts": listOf(n(0, 1), 256), "more": listOf(layer, 3)})
 	inst.byType = instT
 	note := object(fields{"id": id, "t": n(0, 4096), "d": n(0, 4096), "k": n(0, 127), "v": n(0, 1.3)}, fields{"s": yes})
 	clip := object(fields{"id": id, "p": id, "t": n(0, far), "l": n(0, 65536), "o": n(0, 65536)}, fields{"k": n(-60, 60), "v": n(0, 4), "mute": yes})
@@ -179,7 +179,7 @@ func (s *node) check(v any, where string) error {
 		}
 		for k, y := range x {
 			f := s.field(k)
-			if s.byType != nil && k == "p" {
+			if s.byType != nil && (k == "p" || k == "soft") {
 				if f = s.byType[str(x["type"])]; f == nil {
 					return odd(where, "unknown type")
 				}

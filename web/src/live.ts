@@ -51,7 +51,7 @@ export async function join(token: string, name: string, path = 'api/live/ws') { 
 export function resumeSeat() { try { seat = JSON.parse(sessionStorage.getItem(SEAT) ?? 'null'); } catch { seat = null; } if (!seat?.key) { seat = null; return false; } party.set({ state: 'joining', token: seat.token, id: seat.id }); connect(); return true; }
 function connect() {
   clearTimeout(timer); const s = seat!, url = new URL(s.path, location.href); url.protocol = url.protocol.replace('http', 'ws'); const w = new WebSocket(url); w.binaryType = 'arraybuffer'; ws = w; heard = Date.now();
-  w.onopen = () => { say({ hello: { v: 1, name: s.name, ...(s.key ? { key: s.key } : { token: s.token }) } }); }; w.onmessage = e => { if (ws !== w) return; heard = Date.now(); if (typeof e.data === 'string') { const m = JSON.parse(e.data); for (const k in m) ON[k]?.(m[k]); } else part(e.data); };
+  w.onopen = () => { say({ hello: { v: 2, name: s.name, ...(s.key ? { key: s.key } : { token: s.token }) } }); }; w.onmessage = e => { if (ws !== w) return; heard = Date.now(); if (typeof e.data === 'string') { const m = JSON.parse(e.data); for (const k in m) ON[k]?.(m[k]); } else part(e.data); };
   w.onclose = () => { if (ws === w) dropped(); };
 }
 function dropped() {

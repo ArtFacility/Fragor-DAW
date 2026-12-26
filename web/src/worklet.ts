@@ -40,11 +40,17 @@ registerProcessor('fragor', class extends AudioWorkletProcessor {
     };
   }
   process(_: unknown, outs: Float32Array[][]) {
-    const [L, R] = outs[0]!; if (!L || !R) return true; const e = this.e; if (this.wait && currentTime + L.length / sampleRate / 2 >= this.wait.when) { const { m } = this.wait; this.wait = null; this.gen = m.gen; this.loud.clear(); e.play(m.mode, m.at); }
+    const [L, R] = outs[0]!; if (!L || !R) return true; const e = this.e; if (this.wait && currentTime + L.length / sampleRate / 2 >= this.wait.when) { const { m } = this.wait; this.wait = null; this.gen = m.gen; this.loud.clear(); e.play(m.mode, m.at, true, m.lead ?? 0); }
     const t0 = Date.now(); e.process(L, R, L.length); if (e.playing) this.loud.add(L, R); this.busy += Date.now() - t0; // whole milliseconds, but right on average
     if (this.n % 1200 === 1199) { this.port.postMessage({ t: 'load', v: this.busy / (1200 * L.length / sampleRate * 1000) }); this.busy = 0; }
     if (e.switched) { e.switched = false; this.port.postMessage({ t: 'switched', gen: this.gen, pos: e.pos }); }
     if (++this.n % 12 === 0) { let v = 0; for (const x of e.voices) if (x.alive) v++; this.port.postMessage({ t: 'tick', gen: this.gen, pos: e.pos, time: currentTime + L.length / sampleRate, playing: e.playing, meters: e.meters(), voices: v, loud: this.loud.now, over: e.over }); }
     return true;
   }
+});
+
+// The microphone, handed over in pieces with the moment each began. It makes no sound.
+registerProcessor('fragor-ear', class extends AudioWorkletProcessor {
+  b = new Float32Array(1024); n = 0; at = 0;
+  process(ins: Float32Array[][]) { const x = ins[0]?.[0]; if (!this.n) this.at = currentTime; if (x) this.b.set(x, this.n); else this.b.fill(0, this.n, this.n + 128); this.n += x?.length ?? 128; if (this.n >= this.b.length) { this.port.postMessage({ s: this.b, at: this.at }, [this.b.buffer]); this.b = new Float32Array(1024); this.n = 0; } return true; }
 });

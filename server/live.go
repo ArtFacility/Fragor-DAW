@@ -36,7 +36,7 @@ var (
 	graceLost   = 2 * time.Minute  // a host whose connection dropped
 	graceClosed = 20 * time.Second // a host who closed the page, or is reloading it
 	beat        = 5 * time.Second
-	reactions   = []string{"👍", "❤️", "🔥", "😂", "😮", "👀", "🎉", "🎵", "🤔", "👎", "💤", "✨"}
+	reactions   = []string{"👍", "👎", "❤️", "🔥", "😂", "😮", "🤔", "👀", "🎉", "🎵", "✨", "💤", "💀", "💩", "🗿"} // the same as in engine/reactions.ts
 )
 
 type msg = map[string]any
@@ -981,7 +981,7 @@ func (c *conn) write(ctx context.Context) {
 	}
 }
 
-const protocol = 1
+const protocol = 2 // 2: instruments with a soft end (0.6), which older ones refuse
 
 type hello struct {
 	V     int    `json:"v"`

@@ -43,6 +43,8 @@ Guests see and hear only this song and its sounds, nothing else of your library.
 
 - Everybody plays for themselves. **Listen together** makes play, stop and jumps count for all who joined it.
 - Undo takes back your own changes only.
+- What you try out, such as a melody from the wizard or one you sang, is heard by the others too until you keep it or put it back. Your microphone never is.
+- Everybody needs the same version of Fragor. If not, it says so when somebody joins.
 - A symbol on a tab shows who is in it. Click a name to follow that person.
 - Reactions rise from your cursor. In the playlist you can pin one to a bar, with a few words; it stays in the song.
 - When the connection drops, go on working. Fragor reconnects and sends what you did. If the host drops out, they have two minutes to come back.
@@ -54,5 +56,6 @@ Guests see and hear only this song and its sounds, nothing else of your library.
 |---|---|
 | "Can't reach the host" with a direct invite | The host's firewall, or a router without the open port. Try a relay |
 | The invite is refused after the host started a new session | Every session has a new invite |
+| The microphone can't be used in a browser | Browsers allow it only over `https://` or on the same computer, as with sound |
 | No sound in a browser | Browsers play Fragor only over `https://` or on the same computer |
 | The window does not open | The log is `fragor.log` in the data folder. `FRAGOR_BROWSER` names a browser to use |

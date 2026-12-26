@@ -1,0 +1,25 @@
+// The top bar, the reactions, and effects that stay inside their boxes however little room there is.
+export default async t => {
+  const { page, ok, click, key, sleep } = t;
+  // Tabs are icons, in the order of the work, at every width.
+  const tabs = () => page.$$eval('nav button', l => l.map(b => ({ name: b.getAttribute('aria-label'), tip: b.dataset.tip, text: b.innerText.trim(), icon: !!b.querySelector('svg')?.getBoundingClientRect().width, right: b.getBoundingClientRect().right })));
+  for (const w of [1600, 1300, 1190, 1024]) { await page.setViewport({ width: w, height: 950 }); await sleep(80); const l = await tabs(); ok(l.map(x => x.name).join() === 'Patterns,Playlist,Instruments,Effects,Library' && l.every(x => x.icon && !x.text && x.tip.includes('Alt+')), `${w} wide: five icons with a name for the mouse and the screen reader`, JSON.stringify(l)); ok(await page.evaluate(() => { const h = document.querySelector('header.top'); return h.scrollWidth <= h.clientWidth; }), `${w} wide: the top bar fits`); }
+  await page.setViewport({ width: 1600, height: 950 });
+  for (const [k, n] of [['3', 'Instruments'], ['4', 'Effects'], ['1', 'Patterns']]) { await key(k, 'Alt'); ok(await page.$eval('nav [aria-current]', e => e.getAttribute('aria-label')) === n, `Alt+${k} is ${n}`); }
+  await click('Make a new instrument'); ok(await page.$eval('nav [aria-current]', e => e.getAttribute('aria-label')) === 'Instruments', 'the browser panel leads to the instrument maker');
+
+  // Effects: every knob inside its box, and the box inside the panel.
+  const outside = sel => page.evaluate(s => { const bad = []; for (const r of document.querySelectorAll(s)) { const q = r.getBoundingClientRect(); for (const f of r.querySelectorAll('.fx')) { const b = f.getBoundingClientRect(); if (b.bottom > q.bottom + 0.5) bad.push('box below the row by ' + (b.bottom - q.bottom)); for (const k of f.querySelectorAll('.knob')) { const c = k.getBoundingClientRect(); if (c.bottom > b.bottom + 0.5 || c.right > b.right + 0.5) bad.push(k.innerText.split('\n')[0]); } } } return { rows: document.querySelectorAll(s + ' .fx').length, bad }; }, sel);
+  const add = async n => { await page.$eval('.fxrow > button:last-child', b => b.scrollIntoView()); await page.click('.fxrow > button:last-child'); await click(n, '.menu button'); };
+  await t.room('Patterns'); await add('Reverb'); await add('EQ'); await add('Ducking');
+  const roll = h => page.evaluate(h => { const g = document.querySelector('.edit .grip'), b = g.getBoundingClientRect(), o = { bubbles: true, pointerId: 1, clientX: b.x + 200 }, now = document.querySelector('.edit').getBoundingClientRect().height; g.setPointerCapture = () => {}; g.dispatchEvent(new PointerEvent('pointerdown', { ...o, clientY: 500 })); g.dispatchEvent(new PointerEvent('pointermove', { ...o, clientY: 500 - (h - now) })); g.dispatchEvent(new PointerEvent('pointerup', { ...o, clientY: 0 })); }, h);
+  for (const h of [260, 440, 640]) { await roll(h); await sleep(120); const o = await outside('.sound .fxrow'); ok(o.rows === 3 && !o.bad.length, `piano roll ${h} high: the knobs stay in their boxes`, JSON.stringify(o)); if (h === 640) { await page.$eval('.sound .body', e => { e.scrollTop = e.scrollHeight; }); await t.shot('polish-effects'); ok(await page.$eval('.sound .body', e => { const b = e.getBoundingClientRect(), f = [...e.querySelectorAll('.fx')].at(-1).getBoundingClientRect(); return f.bottom <= b.bottom + 0.5; }), 'and scrolling reaches the end of them'); } }
+  await t.room('Playlist'); await click('Track effects'); await add('Reverb'); let o = await outside('.edit .fxrow'); ok(o.rows === 1 && !o.bad.length, 'effects of a track too', JSON.stringify(o));
+  await page.setViewport({ width: 1190, height: 640 });
+  for (const n of ['Instruments', 'Effects']) { await t.room(n); await sleep(300); if (!await t.count('.fxrow .fx')) await add('Reverb'); o = await outside('.fxrow'); ok(o.rows >= 1 && !o.bad.length, `and in the ${n} room`, JSON.stringify(o)); }
+
+  // Reactions: our own pictures, old characters as ids.
+  await page.setViewport({ width: 1600, height: 950 }); await t.room('Playlist'); const r = await t.box('.ruler > div:last-child'); await page.mouse.click(r.x + 85, r.y + 42, { button: 'right' }); await click('Pin a reaction to bar 2', '.menu button'); await page.waitForSelector('.dialog .reacts');
+  ok(await page.$$eval('.dialog .reacts button', l => l.length === 15 && l.every(b => b.querySelector('svg.reaction') && b.innerText.trim() === '')), 'fifteen drawn reactions, no letters of the system'); await click('Gigachad', '.dialog button'); await t.shot('polish-reactions'); await click('Pin it', '.dialog button'); let s = await t.song(); ok(s.marks?.[0]?.e === '🗿', 'a song keeps the character', JSON.stringify(s.marks));
+  await t.load({ ...s, name: 'Old pins', marks: [{ id: 'a', t: 16, e: '👀', by: 'Ida' }, { id: 'b', t: 32, e: '🦀', by: 'Ida' }] }); await t.room('Playlist'); ok(await t.count('.pin svg.reaction') === 1 && (await t.text('.pin:nth-of-type(2), .pin span')).includes('🦀'), 'pins from before are drawn, and one nobody knows shows as it is');
+};

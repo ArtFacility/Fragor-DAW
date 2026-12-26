@@ -61,6 +61,9 @@ export class Engine {
     for (const k in base) c[k] = this.auto.get(prefix + '/' + k) ?? base[k]!;
     return c;
   }
+  private moving = ''; private moves = (k: string) => this.auto.has(this.moving + '/' + k);
+  /** The knobs a voice plays with: those of its instrument, automated or not, or between its soft and hard end. */
+  private knobs(v: Voice, i: Instrument, prefix: string, vel: number): Params { const p = prefix ? this.params(prefix, i.p) : i.p; if (!i.soft) return p; const auto = !!prefix && this.autoPre.has(prefix); if (auto) this.moving = prefix; return v.blend(i.type, i.p, i.soft, vel, p, auto ? this.moves : null); }
   private val(prefix: string, k: string, base: number) { return this.autoPre.has(prefix) ? this.auto.get(prefix + '/' + k) ?? base : base; }
   private typeOf = (kind: string, id: string, fx?: string): string | undefined => {
     const s = this.song!; if (kind === 'ch' && !fx) return this.chans.get(id)?.inst.type;
@@ -77,13 +80,13 @@ export class Engine {
   }
 
   private voice(ch: string, tr: string, inst: Instrument, key: number, vel: number, gate: number, wait: number, live = 0, amp = 1) {
-    const p = ch === '~' ? inst.p : this.params('ch/' + ch + '/p', inst.p), bus = 'ch/' + ch + '|' + tr, prev = this.lastKey.get(bus), from = inst.type === 'sub' && p.glide! > 0.002 && prev !== undefined ? prev : key;
+    const at = ch === '~' ? '' : 'ch/' + ch + '/p', bus = 'ch/' + ch + '|' + tr, prev = this.lastKey.get(bus);
     this.lastKey.set(bus, key);
     const group = ch === '~' ? 0 : this.chans.get(ch)?.cut; if (group && this.cuts(inst, key)) for (const v of this.voices) if (v.alive && (group < 0 ? v.ch === ch : this.chans.get(v.ch)?.cut === group) && this.cuts(this.chans.get(v.ch)!.inst, v.key)) v.cutOff(wait);
     const go = (src?: Parameters<Voice['start']>[11]) => {
       let v = this.voices.find(x => !x.alive);
       if (!v) v = this.voices.reduce((a, b) => (b.age > a.age ? b : a));
-      v.start(this.sr, bus, ch, inst.type, p, key, vel, gate, wait, this.seed++ * 7919, from, src); v.live = live; v.amp = amp * (inst.gain ?? 1);
+      const p = this.knobs(v, inst, at, vel); v.start(this.sr, bus, ch, inst.type, p, key, vel, gate, wait, this.seed++ * 7919, inst.type === 'sub' && p.glide! > 0.002 && prev !== undefined ? prev : key, src); v.live = live; v.amp = amp * (inst.gain ?? 1);
     };
     if (inst.type === 'sample') { const smp = this.samples.get(inst.sample ?? ''); const c = inst.cuts, i = key - 60; if (smp) { if (!c?.length) go({ smp }); else if (i >= 0 && i < c.length) go({ smp, cut: [c[i]!, c[i + 1] ?? 1] }); } }
     else if (inst.type === 'multi') { const m = this.multis.get(inst.sample ?? ''); if (m) for (const z of zonesFor(m, key, vel)) go({ smp: m.samples[z.s], z }); }
@@ -95,8 +98,8 @@ export class Engine {
   private layers(inst: Instrument, bus: string, ch: string, key: number, vel: number, gate: number, wait: number, live: number, amp: number, prev: number | undefined) {
     const mate = ++this.mates; for (const v of this.voices) if (v.alive && v.age === 0 && v.bus === bus && v.key === key && v.wait === wait && !v.mate) v.mate = mate;
     inst.more!.forEach((m, j) => {
-      if (m.off) return; let v = this.voices.find(x => !x.alive); if (!v) v = this.voices.reduce((a, b) => (b.age > a.age ? b : a)); const i = m.inst, k = key + m.tune, from = i.type === 'sub' && i.p.glide! > 0.002 && prev !== undefined ? prev + m.tune : k;
-      v.start(this.sr, bus, ch, i.type, i.p, k, vel, gate, wait, this.seed++ * 7919, from); v.live = live; v.amp = amp * (inst.gain ?? 1) * (i.gain ?? 1) * m.vol; v.li = j; v.pan = m.pan; v.mate = mate; v.up = m.tune;
+      if (m.off) return; let v = this.voices.find(x => !x.alive); if (!v) v = this.voices.reduce((a, b) => (b.age > a.age ? b : a)); const i = m.inst, k = key + m.tune, p = this.knobs(v, i, '', vel), from = i.type === 'sub' && p.glide! > 0.002 && prev !== undefined ? prev + m.tune : k;
+      v.start(this.sr, bus, ch, i.type, p, k, vel, gate, wait, this.seed++ * 7919, from); v.live = live; v.amp = amp * (inst.gain ?? 1) * (i.gain ?? 1) * m.vol; v.li = j; v.pan = m.pan; v.mate = mate; v.up = m.tune;
     });
   }
   private hit(c: Channel, tr: string, n: Note, gate: number, wait: number, clip?: Clip) {
@@ -129,7 +132,7 @@ export class Engine {
         }
       }
     };
-    if (this.mode.kind === 'pattern') { const p = this.pats.get(this.mode.id); if (p) run(p, '', 0, 0, p.len); return; }
+    if (this.mode.kind === 'pattern') { const p = this.pats.get(this.mode.id); if (p && !this.mode.quiet) { run(p, '', 0, 0, p.len); if (this.mode.with) for (const id of this.mode.with) { const g = this.pats.get(id); if (g && g !== p) run(g, '', 0, 0, p.len); } } return; }
     const soloT = s.tracks.some(t => t.solo);
     for (const t of s.tracks) {
       const still = this.onlyTrack ? t.id !== this.onlyTrack : t.mute || (soloT && !t.solo); if (still && !this.hits.size) continue;
@@ -167,7 +170,7 @@ export class Engine {
       for (const b of this.buses.values()) { b.l.fill(0); b.r.fill(0); b.used = false; }
       for (const v of this.voices) if (v.alive) {
         const b = this.bus(v.bus); b.used = true;
-        if (v.ch !== '~') { const c = this.chans.get(v.ch), i = v.li < 0 ? c?.inst : c?.inst.more?.[v.li]?.inst; if (!i || i.type !== v.type) { v.alive = false; continue; } v.p = v.li < 0 ? this.params('ch/' + v.ch + '/p', i.p) : i.p; }
+        if (v.ch !== '~') { const c = this.chans.get(v.ch), i = v.li < 0 ? c?.inst : c?.inst.more?.[v.li]?.inst; if (!i || i.type !== v.type) { v.alive = false; continue; } v.p = this.knobs(v, i, v.li < 0 ? 'ch/' + v.ch + '/p' : '', v.vel); }
         v.render(b.l, b.r, n);
       }
       const M = this.bus('master'), solo = s.tracks.some(t => t.solo), run = (b: Bus, fx: Fx[]) => { if (b.used) b.quiet = 0; else b.quiet += n; return b.used || (fx.some(f => f.on) && b.quiet < this.sr * 14); };

@@ -71,9 +71,13 @@ func app(args []string) error {
 		case <-ctx.Done():
 		}
 	}
-	h := (&site{store: s, hub: hub, settings: openSettings(*dir), mode: "app"}).handler()
+	set := openSettings(*dir)
+	h := (&site{store: s, hub: hub, settings: set, mode: "app"}).handler()
 	m := together(h, *web)
 	m.HandleFunc("GET /api/alive", alive)
+	news := newUpdates(set)
+	news.routes(m)
+	go news.run(ctx)
 	plug := openPlugins(*dir)
 	defer plug.close()
 	plug.routes(m)
@@ -175,9 +179,5 @@ func openWindow(url, dir string) (*exec.Cmd, error) {
 			return c, nil
 		}
 	}
-	c := exec.Command("xdg-open", url)
-	if runtime.GOOS == "windows" {
-		c = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	}
-	return nil, c.Run()
+	return nil, openPage(url)
 }

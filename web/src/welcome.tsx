@@ -1,4 +1,5 @@
 // Coming back after a while: the song that was open, one press to hear it, and what agents asked for. And the check of a song.
+import { todoFor, waiting } from './todo.tsx';
 import { example } from '../../engine/examples.ts';
 import { review, type Remark } from '../../engine/review.ts';
 import { isDrum } from './actions.ts';
@@ -11,10 +12,10 @@ import { I, IB, Icon, Pop } from './ui.tsx';
 const ago = (ms: number) => { const h = ms / 36e5, d = Math.round(h / 24); return h < 24 ? 'earlier today' : d < 2 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : d < 700 ? `${Math.round(d / 30)} months ago` : 'years ago'; };
 /** Shown once on opening, after six hours or more away. */
 export function Welcome() {
-  const on = ui.use(u => u.welcome), playing = ui.use(u => u.playing), pat = ui.use(u => u.pat), ch = ui.use(u => u.ch), item = doc.use(d => d.item), song = useSong(s => s), open = lib.use(l => l.requests).filter(r => r.status === 'open'); if (!on || (!item && !open.length)) return null;
+  const on = ui.use(u => u.welcome), playing = ui.use(u => u.playing), pat = ui.use(u => u.pat), ch = ui.use(u => u.ch), item = doc.use(d => d.item), song = useSong(s => s), open = waiting(lib.use(l => l.requests), ui.use(todoFor)); if (!on || (!item && !open.length)) return null;
   const p = song.patterns.find(x => x.id === pat), c = song.channels.find(x => x.id === ch), hide = () => ui.set({ welcome: false }), laid = song.tracks.some(t => t.clips.length);
-  return <section className="welcome" aria-label="Where you left off"><div className="grow"><strong>{item ? <>You left off in {song.name}</> : 'Welcome back'}</strong>{item && <span className="dim">, {ago(Date.now() - Date.parse(item.updated))}: pattern {p?.name}, channel {c?.name}</span>}{open.length > 0 && <span className="dim">. {open.length === 1 ? `An agent asks for "${open[0]!.name}"` : `${open.length} requests are waiting: ${open.slice(0, 3).map(r => r.name).join(', ')}${open.length > 3 ? '…' : ''}`}</span>}</div>
-    {item && <button className="main" onClick={() => { if (laid) toggleSong(); else { ui.set({ mode: 'pattern' }); toggle(); } }}><span className="row" style={{ gap: 6 }}><Icon p={playing ? I.stop! : I.play!} />{playing ? 'Stop' : laid ? 'Hear the song' : 'Hear the pattern'}</span></button>}{open.length > 0 && <button onClick={() => { go('library'); hide(); }}>See the requests</button>}<IB i={I.x!} tip="Close this" run={hide} /></section>;
+  return <section className="welcome" aria-label="Where you left off"><div className="grow"><strong>{item ? <>You left off in {song.name}</> : 'Welcome back'}</strong>{item && <span className="dim">, {ago(Date.now() - Date.parse(item.updated))}: pattern {p?.name}, channel {c?.name}</span>}{open.length > 0 && <span className="dim">. {open.length === 1 ? `Still to do: "${open[0]!.name}"` : `${open.length} things to do: ${open.slice(0, 3).map(r => r.name).join(', ')}${open.length > 3 ? '…' : ''}`}</span>}</div>
+    {item && <button className="main" onClick={() => { if (laid) toggleSong(); else { ui.set({ mode: 'pattern' }); toggle(); } }}><span className="row" style={{ gap: 6 }}><Icon p={playing ? I.stop! : I.play!} />{playing ? 'Stop' : laid ? 'Hear the song' : 'Hear the pattern'}</span></button>}{open.length > 0 && <button onClick={() => { go('library'); hide(); }}>See the to-do list</button>}<IB i={I.x!} tip="Close this" run={hide} /></section>;
 }
 
 /** "What's missing?" Asked for, never pushed. */

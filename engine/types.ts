@@ -3,7 +3,7 @@ export type Params = Record<string, number>;
 export interface Note { t: number; d: number; k: number; v: number; s?: boolean; id?: string } // s: slide the sounding note to k. id: its own within the pattern, so that several people can edit it
 export type InstType = 'chip' | 'sub' | 'fm' | 'drum' | 'sample' | 'multi';
 /** sample: a sample id (type sample) or a SoundFont preset id (type multi). */
-export interface Instrument { type: InstType; p: Params; sample?: string; label?: string; gain?: number; cuts?: number[]; more?: InstLayer[] } // more: synths that sound along with it, from the instrument maker. gain: evens out the ready-made sounds. cuts: where a sample is cut, 0..1; from C4 up each key plays one slice
+export interface Instrument { type: InstType; p: Params; soft?: Params; sample?: string; label?: string; gain?: number; cuts?: number[]; more?: InstLayer[] } // p: the knobs of the hardest note. soft: those that stand elsewhere for the softest one; the notes between blend. more: synths that sound along with it, from the instrument maker. gain: evens out the ready-made sounds. cuts: where a sample is cut, 0..1; from C4 up each key plays one slice
 /** A synth under or over the first sound of an instrument. tune is in semitones. It never plays a recording, so a song's sounds are all found on its channels. */
 export interface InstLayer { inst: Instrument; vol: number; pan: number; tune: number; off?: boolean }
 export type FxType = 'eq' | 'filter' | 'comp' | 'limit' | 'dist' | 'crush' | 'chorus' | 'delay' | 'reverb' | 'ring' | 'flanger' | 'phaser' | 'duck';
@@ -32,4 +32,5 @@ export interface Zone {
   m?: { d: number; a: number; h: number; dc: number; s: number; pitch: number; cut: number }; v?: { depth: number; hz: number; d: number };
 }
 export interface Multi { name: string; samples: Sample[]; zones: Zone[] }
-export type PlayMode = { kind: 'pattern'; id: string } | { kind: 'range'; from: number; to: number };
+/** with: patterns that sound along, repeated to fill the first. Only for one's own playing. */
+export type PlayMode = { kind: 'pattern'; id: string; with?: string[]; quiet?: true } | { kind: 'range'; from: number; to: number };

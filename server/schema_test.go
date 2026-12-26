@@ -65,6 +65,7 @@ func TestNonsenseIsRefused(t *testing.T) {
 	for _, raw := range []string{
 		`["set","bpm",1e9]`, `["set","bpm","120"]`, `["set","bpm",null]`, `["set","version",2]`, `["set","channels",[]]`, `["set","channels/a",{}]`, `["set","channels/a/id","b"]`,
 		`["set","channels/a/color","red;}"]`, `["set","channels/a/color","url(http://x)"]`, `["set","channels/a/inst/p/cut",-5]`, `["set","channels/a/inst/p/__proto__",1]`, `["set","channels/a/evil",1]`,
+		`["set","channels/a/inst/soft",{"cut":-5}]`, `["set","channels/a/inst/soft/cut",1e9]`, `["set","channels/a/inst/soft",{"bogus":1}]`, `["set","channels/a/inst",{"type":"sub","p":{},"soft":{"cut":1}}]`, `["set","channels/a/inst/soft",5]`,
 		`["set","channels/a/inst",{"type":"virus","p":{}}]`, `["set","channels/a/inst",{"type":"chip","p":{"bogus":300}}]`, `["set","channels/a/name","` + strings.Repeat("x", 200) + `"]`,
 		`["ins","patterns/p/notes/__proto__",` + note + `]`, `["ins","patterns/p/notes/constructor",` + note + `]`, `["ins","patterns/p/notes/c",{"id":"n","t":0,"d":1,"k":60}]`,
 		`["ins","patterns/p/notes/c",{"id":"<img src=x>","t":0,"d":1,"k":60,"v":1}]`, `["ins","patterns/p/notes/c",{"id":"n","t":0,"d":1,"k":600,"v":1}]`, `["ins","patterns/p/notes/c",{"id":"n","t":0,"d":1,"k":60,"v":1,"x":{}}]`,
@@ -88,6 +89,17 @@ func TestNonsenseIsRefused(t *testing.T) {
 	}
 	if checkRoom(s, l) == nil {
 		t.Error("lists can grow for ever")
+	}
+}
+
+func TestSoftEnd(t *testing.T) {
+	for _, raw := range []string{
+		`["set","channels/a/inst/soft",{"cut":300,"env":1}]`, `["set","channels/a/inst/soft/cut",300]`, `["del","channels/a/inst/soft"]`, `["set","channels/a/inst/soft",{}]`,
+		`["set","channels/a/inst",{"type":"sub","p":{"cut":3000},"soft":{"cut":300},"more":[{"inst":{"type":"fm","p":{"index":3},"soft":{"index":1}},"vol":1,"pan":0,"tune":0}]}]`,
+	} {
+		if err := checkStep(steps(t, "["+raw+"]")[0]); err != nil {
+			t.Errorf("%s: %v", raw, err)
+		}
 	}
 }
 

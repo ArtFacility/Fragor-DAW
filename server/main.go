@@ -153,8 +153,10 @@ func (x *site) handler() http.Handler {
 				items = append(items, it)
 			}
 		}
-		reply(w, 200, map[string]any{"items": items, "requests": []Request{}, "prefs": p})
+		todo := slices.DeleteFunc(s.asked(""), func(r Request) bool { return !u.seesRequest(r) })
+		reply(w, 200, map[string]any{"items": items, "requests": todo, "prefs": p})
 	}))
+	x.todoRoutes(m, in)
 	m.HandleFunc("POST /api/items", in(func(w http.ResponseWriter, r *http.Request, u *User) {
 		var c Change
 		if !body(w, r, 40<<20, &c) {
@@ -319,18 +321,6 @@ func (x *site) handler() http.Handler {
 		return http.NewCrossOriginProtection().Handler(m)
 	}
 	m.HandleFunc("GET /agent/pack", func(w http.ResponseWriter, r *http.Request) { pack(w, r, nil) })
-	m.HandleFunc("PUT /api/requests/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var a struct{ Status, Item, Reply string }
-		if !body(w, r, 1<<16, &a) {
-			return
-		}
-		q, err := s.answer(r.PathValue("id"), a.Status, a.Item, a.Reply)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		reply(w, 200, q)
-	})
 
 	// Agents: finished sounds and music only, and nothing here changes what the user made.
 	m.HandleFunc("GET /agent/list", func(w http.ResponseWriter, r *http.Request) {
@@ -362,7 +352,19 @@ func (x *site) handler() http.Handler {
 		serve(w, r, s)
 	})
 	m.HandleFunc("GET /agent/requests", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, s.asked(r.URL.Query().Get("project")))
+		type answered struct {
+			Request
+			Song string `json:"song,omitempty"` // it was answered with a song that has no finished file yet
+		}
+		out := []answered{}
+		for _, q := range s.asked(r.URL.Query().Get("project")) {
+			a := answered{Request: q}
+			if it, _, err := s.get(q.Item); q.Item != "" && err == nil && it.Kind == "song" {
+				a.Song = it.Name
+			}
+			out = append(out, a)
+		}
+		reply(w, 200, out)
 	})
 	m.HandleFunc("POST /agent/request", func(w http.ResponseWriter, r *http.Request) {
 		var q Request

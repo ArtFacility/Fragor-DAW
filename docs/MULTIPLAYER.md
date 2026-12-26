@@ -70,6 +70,10 @@ changes that were not confirmed yet, and shows the two together. All arrive at t
 
 Notes and automation points had no ids. They get one when a song is opened or edited. It is optional and changes no sound, so `version` stays 1.
 
+**Since 0.6** the session speaks version 2 (`protocol` in `server/live.go`), because instruments may have a soft end that an older Fragor refuses. Everybody needs 0.6.
+Trials (the wizard, singing, ready figures) are ordinary changes, so the others hear them too; what goes out of a sung take is its notes, never sound. A painted instrument reaches
+the others as a recording from the library, like any sample. Hearing ghosts stays with the one who switched it on, and is off while listening together.
+
 **Undo** goes back to the song as it was before your step, with everything others did since applied to it. What you made stays if somebody else worked
 on it meanwhile, and Fragor says so.
 

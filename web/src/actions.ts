@@ -1,5 +1,6 @@
 // What the Song room can do to a song.
 import { FX, INST, defOf, defaults, fromUnit, toUnit } from '../../engine/defs.ts';
+import { addSoft } from '../../engine/maker.ts';
 import { COLORS, ROOT, channel, fx, inst, pattern, track, uid } from '../../engine/song.ts';
 import type { Fx, FxType, Instrument, Note, Pattern, Song } from '../../engine/types.ts';
 import { parseMidi } from '../../engine/midi.ts';
@@ -68,7 +69,7 @@ const FIXED = ['root', 'start', 'end', 'loop', 'rev', 'kind'];
 export function shake(ch: string, wild: boolean) {
   const c = doc.v.song.channels.find(x => x.id === ch); if (!c) return; const { defs } = INST[c.inst.type], like = PRESETS.flatMap(g => g.items).map(x => x.inst).filter(x => x.type === c.inst.type && (x.type !== 'drum' || x.p.kind === c.inst.p.kind)), any = () => like[Math.floor(Math.random() * like.length)]?.p ?? c.inst.p, a = any(), b = any(), by = wild ? 0.22 : 0.09, p = { ...c.inst.p };
   for (const d of defs) { if (FIXED.includes(d.k)) continue; const from = wild ? (Math.random() < 0.5 ? a : b)[d.k] ?? d.def : p[d.k] ?? d.def; p[d.k] = d.opts ? (wild && Math.random() < 0.15 ? Math.floor(Math.random() * d.opts.length) : from) : d.k === 'oct' ? Math.round(from) : fromUnit(d, Math.min(1, Math.max(0, toUnit(d, from) + (Math.random() + Math.random() - 1) * by))); }
-  edit(d => { const i = d.channels.find(x => x.id === ch)!.inst; i.p = p; if (wild) { delete i.gain; delete i.more; } }); if (!ui.v.playing) void tap(ch, ROOT, 0.8, undefined, 500);
+  edit(d => { const i = d.channels.find(x => x.id === ch)!.inst; const { soft, p: was } = i; i.p = p; if (soft) { if (wild) i.soft = addSoft({ type: i.type, p }).soft!; else for (const k in soft) { const x = defs.find(q => q.k === k); if (x) soft[k] = fromUnit(x, Math.min(1, Math.max(0, toUnit(x, soft[k]!) + toUnit(x, p[k] ?? x.def) - toUnit(x, was[k] ?? x.def)))); } } if (wild) { delete i.gain; delete i.more; } }); if (!ui.v.playing) void tap(ch, ROOT, 0.8, undefined, 500);
 }
 export const removeChannel = (id: string) => edit(d => { if (d.channels.length < 2) return; d.channels = d.channels.filter(c => c.id !== id); for (const p of d.patterns) delete p.notes[id]; d.autos = d.autos.filter(a => !a.target.startsWith(`ch/${id}/`)); });
 export const copyChannel = (id: string) => { const n = uid(); edit(d => { const i = d.channels.findIndex(c => c.id === id), c = structuredClone(doc.v.song.channels[i]!); c.id = n; c.name += ' 2'; for (const f of c.fx) f.id = uid(); d.channels.splice(i + 1, 0, c); for (const p of d.patterns) if (p.notes[id]) p.notes[n] = structuredClone(doc.v.song.patterns.find(x => x.id === p.id)!.notes[id]!); }); ui.set({ ch: n }); };

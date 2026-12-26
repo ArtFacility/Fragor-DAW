@@ -1,13 +1,14 @@
 // Makes instruments by chance and by taste: a random one of a kind, nine relatives of it, a few plain sliders over all of its layers.
 import { Rng, clamp } from './dsp.ts';
-import { FX, INST, fromUnit, toUnit, type Def } from './defs.ts';
+import { FX, INST, blends, fromUnit, toUnit, type Def } from './defs.ts';
 import { loudest } from './loud.ts';
+import type { Picture } from './paint.ts';
 import { render, type Bank } from './render.ts';
 import { channel, fx, inst, newSong, pattern, track, whole } from './song.ts';
 import type { Fx, FxType, InstLayer, InstType, Instrument, Note, Params, Sample } from './types.ts';
 
 /** An instrument in the making: the sound with its layers, and the effects it brings along. */
-export interface Make { kind: string; seed: number; inst: Instrument; fx: Fx[] }
+export interface Make { kind: string; seed: number; inst: Instrument; fx: Fx[]; paint?: Picture } // paint: the picture that its first sound is made from
 export const MORE = 3; // extra layers at most; the server checks the same
 /** A knob is left at a value, falls between two, or is one of a few ("0|2"). */
 type Say = number | [number, number] | string;
@@ -43,6 +44,7 @@ export const KINDS: Record<string, Kind> = {
 
 /** What an instrument is heard with: notes in steps at 120 beats a minute, and how long it all takes. */
 export const PHRASES: Record<string, { notes: [number, number, number, number?][]; len: number }> = { // time, length, key above the root, strength
+  'Soft, middle, hard': { notes: [[0, 3, 0, 0.15], [5, 3, 0, 0.55], [10, 3, 0, 1]], len: 16 },
   'One note': { notes: [[0, 4, 0]], len: 8 }, 'Held note': { notes: [[0, 14, 0]], len: 16 },
   'Chords': { notes: [[0, 5, 0], [0, 5, 4], [0, 5, 7], [6, 1.5, -3], [6, 1.5, 0], [6, 1.5, 4], [8, 6, -7], [8, 6, 0], [8, 6, 9]], len: 16 }, 'Held chord': { notes: [[0, 14, -12], [0, 14, 0], [0, 14, 7], [0, 14, 16]], len: 16 },
   'Melody': { notes: [[0, 2, 0], [2, 2, 3], [4, 1, 7], [5, 1, 5], [6, 2, 3, 0.65], [8, 1.5, 7], [10, 1, 10, 0.95], [11, 1, 12], [12, 4, 7]], len: 16 },
@@ -63,6 +65,23 @@ export const emptyMake = (): Make => ({ kind: '', seed: 1, inst: inst('sub', { m
 /** Drums sound at one pitch on every key that matters; the rest is played. */
 export const isHit = (i: Instrument) => i.type === 'drum';
 
+// ---- Soft and hard: another place for some knobs when a note is quiet ----
+const every = (i: Instrument, f: (x: Instrument) => Instrument): Instrument => ({ ...f(i), ...(i.more ? { more: i.more.map(m => ({ ...m, inst: f(m.inst) })) } : {}) });
+export const hasSoft = (i: Instrument) => !!i.soft || !!i.more?.some(m => m.inst.soft);
+const MILD: Record<InstType, Record<string, (u: number) => number>> = { // what changes in a quiet note, along the travel of the knob: duller, less bite, a slower start
+  sub: { cut: u => u * 0.72, env: u => u + (5 / 12 - u) * 0.4, noise: u => u * 0.6, a: u => u + 0.05 }, fm: { index: u => u * 0.45, fb: u => u * 0.5, a: u => u + 0.05 }, chip: { a: u => u + 0.18, vib: u => u * 0.6, duty: u => u + (1 - u) * 0.4 },
+  drum: { punch: u => u * 0.5, tone: u => u * 0.6, drive: u => u * 0.3, decay: u => u * 0.92 }, sample: { cut: u => Math.min(u, 0.96) * 0.75, a: u => u + 0.04 }, multi: { cut: u => Math.min(u, 0.96) * 0.75 },
+};
+const mild = (x: Instrument): Instrument => ({ ...x, soft: Object.fromEntries(Object.entries(MILD[x.type]).map(([k, f]) => { const d = INST[x.type].defs.find(q => q.k === k)!; return [k, fromUnit(d, clamp(f(toUnit(d, x.p[k] ?? d.def)), 0, 1))]; })) });
+/** Gives an instrument and its layers a soft end to start from. Those that have one keep it. */
+export const addSoft = (i: Instrument): Instrument => every(i, x => (x.soft ? x : mild(x)));
+export const dropSoft = (i: Instrument): Instrument => every(i, ({ soft: _, ...x }) => x);
+/** The soft end of a child: as far from its hard end as in its parents, give or take. */
+function softOf(c: Instrument, a: Instrument, b: Instrument, r: Rng, by: number): Instrument {
+  const from = [a, b].filter(x => x.soft && x.type === c.type), { soft: _, ...o } = c; if (!a.soft && !b.soft) return c; if (!from.length) return mild(o);
+  const soft: Params = {}; for (const d of INST[c.type].defs) { if (!blends(d)) continue; const x = from[Math.floor(r.next() * from.length)]!, s = x.soft![d.k]; if (s === undefined) continue; const u = toUnit(d, c.p[d.k] ?? d.def) + (toUnit(d, s) - toUnit(d, x.p[d.k] ?? d.def)); soft[d.k] = fromUnit(d, clamp(u + (r.next() < 0.5 ? r.bi() * r.next() * by * 0.4 : 0), 0, 1)); } return { ...o, soft };
+}
+
 // ---- Relatives ----
 const FIXED = new Set(['root', 'start', 'end', 'loop', 'rev', 'kind', 'arp']); // changing these makes another thing of it
 function cross(defs: Def[], a: Params, b: Params, r: Rng, by: number): Params {
@@ -71,14 +90,14 @@ function cross(defs: Def[], a: Params, b: Params, r: Rng, by: number): Params {
     const u = toUnit(d, x), v = toUnit(d, y), w = r.next() < 0.4 ? r.next() : Math.round(r.next()), m = u + (v - u) * w; o[d.k] = fromUnit(d, clamp(m + (r.next() < 0.55 ? r.bi() * r.next() * by * 0.55 : 0), 0, 1));
   } return o;
 }
-const mixed = (a: Instrument, b: Instrument, r: Rng, by: number): Instrument => { const { more: _, gain: __, ...c } = r.next() < 0.5 ? a : b; return { ...c, p: a.type === b.type ? cross(INST[a.type].defs, a.p, b.p, r, by) : cross(INST[c.type].defs, c.p, c.p, r, by) }; };
+const mixed = (a: Instrument, b: Instrument, r: Rng, by: number): Instrument => { const { more: _, gain: __, ...c } = r.next() < 0.5 ? a : b; return softOf({ ...c, p: a.type === b.type ? cross(INST[a.type].defs, a.p, b.p, r, by) : cross(INST[c.type].defs, c.p, c.p, r, by) }, a, b, r, by); };
 /** A child of one or two instruments: every knob comes from either, then strays. by: 0..1. */
 export function breedMake(a: Make, b: Make | null, seed: number, by: number): Make {
   const r = new Rng(seed * 6007 + 5), o = b ?? a, i = mixed(a.inst, o.inst, r, by), x = a.inst.more ?? [], y = o.inst.more ?? [], more: InstLayer[] = [];
   for (let j = 0; j < Math.max(x.length, y.length); j++) { const p = x[j], q = y[j]; if (!p || !q) { if (r.next() < 0.6) more.push(structuredClone((p ?? q)!)); continue; } const c = r.next() < 0.5 ? p : q; more.push({ ...c, inst: mixed(p.inst, q.inst, r, by), vol: clamp(p.vol + (q.vol - p.vol) * r.next() + r.bi() * by * 0.25, 0.05, 1.5) }); }
   const k = KINDS[a.kind]; if (!more.length && k?.add && r.next() < by * 0.35) { const [, s, at] = k.add[Math.floor(r.next() * k.add.length)]!; more.push({ inst: synth(s, r), vol: say(at.vol, r), pan: 0, tune: at.tune === undefined ? 0 : say(at.tune, r) }); }
   const f = (r.next() < 0.5 ? a : o).fx.map(e => ({ ...e, p: Object.fromEntries(FX[e.type].defs.map(d => { const v = e.p[d.k] ?? d.def; return [d.k, d.opts || r.next() < 0.5 ? v : fromUnit(d, clamp(toUnit(d, v) + r.bi() * by * 0.25, 0, 1))]; })) }));
-  return { kind: a.kind, seed, inst: more.length ? { ...i, more } : i, fx: f };
+  return { kind: a.kind, seed, inst: more.length ? { ...i, more } : i, fx: f, ...(a.paint ?? o.paint ? { paint: a.paint ?? o.paint! } : {}) };
 }
 export const nudgeMake = (m: Make, seed: number) => breedMake(m, null, seed, 0.22);
 
@@ -100,7 +119,7 @@ export const macro = (i: Instrument, m: number): number | undefined => { const l
 /** Moves it: every layer goes the same way, and the ends are reached together. */
 export function setMacro(i: Instrument, m: number, to: number): Instrument {
   const was = macro(i, m); if (was === undefined) return i; const go = (u: number) => (to >= was ? u + (1 - u) * (was < 1 ? (to - was) / (1 - was) : 0) : u * (was > 0 ? to / was : 0));
-  const one = (x: Instrument): Instrument => { const ks = MACROS[m]!.of[x.type]; if (!ks) return x; const p = { ...x.p }; for (const k of ks) { const d = INST[x.type].defs.find(q => q.k === k)!; p[k] = fromUnit(d, clamp(go(toUnit(d, p[k] ?? d.def)), 0, 1)); } return { ...x, p }; };
+  const one = (x: Instrument): Instrument => { const ks = MACROS[m]!.of[x.type]; if (!ks) return x; const p = { ...x.p }; const soft = x.soft && { ...x.soft }; for (const k of ks) { const d = INST[x.type].defs.find(q => q.k === k)!, f = (v: number) => fromUnit(d, clamp(go(toUnit(d, v)), 0, 1)); p[k] = f(p[k] ?? d.def); if (soft?.[k] !== undefined) soft[k] = f(soft[k]!); } return { ...x, p, ...(soft ? { soft } : {}) }; };
   return { ...one(i), ...(i.more ? { more: i.more.map(l => ({ ...l, inst: one(l.inst) })) } : {}) };
 }
 
